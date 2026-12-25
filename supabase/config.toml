@@ -1,0 +1,5 @@
+project_id = "bjmefvbetoyzcswwwzom"
+# Public slots and guest reservations share the same handler as authenticated
+# operations. The function authenticates every supplied token via Supabase Auth.
+[functions.ctrl-api]
+verify_jwt = false

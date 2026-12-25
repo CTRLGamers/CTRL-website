@@ -1,0 +1,818 @@
+'use client'
+import { useState, useEffect } from 'react'
+import {
+  Menu,
+  X,
+  CalendarDays,
+  CalendarClock,
+  MapPin,
+  Play,
+  Gamepad2,
+  Flag,
+  Monitor,
+  ChevronRight,
+  ChevronLeft,
+  Coins,
+  UserRound,
+  CircleDot,
+  Clock,
+  Phone,
+  Mail,
+  Coffee,
+  Armchair,
+  Laptop,
+  Trophy,
+  Gift,
+  MessageCircle,
+} from 'lucide-react'
+import { Word, Ribbon } from './word'
+import {
+  BookingLink,
+  Dialog,
+  Chat,
+  Directions,
+  ContactFields,
+  Consent,
+  Notice,
+  Title,
+  Analytics,
+  track,
+  api,
+  dataOf,
+} from './common'
+import {
+  noon,
+  help,
+  address,
+  maps,
+  insta,
+  photo,
+  money,
+  group,
+  groups,
+  minutes,
+  rate,
+} from '../lib/catalog.mjs'
+import { Book, Receipt } from './booking'
+import { Account, Staff } from './members'
+const places = [
+  ['pc', 'Gaming PCs', '4 Pro PCs · 1 Amateur PC', 'pro', Monitor],
+  ['ps5', 'PlayStation 5', '4K HDR · DualSense · Couch co-op', 'ps', Gamepad2],
+  ['race', 'Sim racing', '2 simulators · Triple-screen cockpits', 'sim', Flag],
+  [
+    'desk',
+    'Co-working',
+    'Wi-Fi · Power at each desk · Conference TV',
+    'desk',
+    Laptop,
+  ],
+  [
+    'reset',
+    'Recovery lounge',
+    'Massage chair · Foot massager',
+    'chair',
+    Armchair,
+  ],
+  ['cafe', 'Coco Café', 'Coffee, chai and a bite between rounds', '', Coffee],
+  [
+    'pool',
+    'Pool table',
+    'Blue felt, a full rack and half an hour to settle the score.',
+    'pool',
+    CircleDot,
+  ],
+  [
+    'hero',
+    'The lounge',
+    'Meet your squad at CTRL, Sarjapura.',
+    'pool',
+    CircleDot,
+  ],
+]
+const tagline = 'Opening Friday, 1 January 2027, 12 noon'
+function Strip() {
+  const [seconds, set] = useState(null)
+  useEffect(() => {
+    const run = () =>
+      set(Math.max(0, Math.floor((Date.parse(noon) - Date.now()) / 1000)))
+    run()
+    const id = setInterval(run, 1000)
+    return () => clearInterval(id)
+  }, [])
+  const pad = (n) => String(Math.floor(n)).padStart(2, '0')
+  return (
+    <a className="strip" href="/launch">
+      <span>
+        <CalendarClock />
+        {seconds === 0 ? 'Open daily, 10 am to midnight' : tagline}
+      </span>
+      {seconds > 0 && (
+        <strong>
+          {pad(seconds / 86400)}d {pad((seconds / 3600) % 24)}h{' '}
+          {pad((seconds / 60) % 60)}m {pad(seconds % 60)}s
+        </strong>
+      )}
+      <b>Launch events</b>
+    </a>
+  )
+}
+function Header({ page }) {
+  const [open, set] = useState(false),
+    [hash, hashSet] = useState('')
+  useEffect(() => {
+    const update = () => {
+      const sections = ['stations', 'lounge', 'pricing', 'contact'].filter(
+        (k) => document.getElementById(k)?.getBoundingClientRect().top <= 145,
+      )
+      hashSet(sections.pop() || '')
+    }
+    update()
+    window.addEventListener('scroll', update)
+    return () => window.removeEventListener('scroll', update)
+  }, [])
+  return (
+    <header className="solid">
+      <div className="wrap topbar">
+        <a className="brand" href="/" aria-label="CTRL home">
+          <img className="logo" src="/media/ctrl.svg" alt="CTRL" />
+        </a>
+        <nav className={open ? 'open' : ''} onClick={() => set(false)}>
+          {[
+            ['', 'Home'],
+            ['stations', 'Stations'],
+            ['lounge', 'Lounge'],
+            ['pricing', 'Pricing'],
+            ['coins', 'CTRL Coins'],
+            ['contact', 'Contact'],
+          ].map(([k, l]) => (
+            <a
+              key={k}
+              aria-current={
+                (page === 'coins' && k === 'coins') || (!page && hash === k)
+                  ? 'location'
+                  : undefined
+              }
+              href={k === 'coins' ? '/coins' : k ? '/#' + k : '/'}
+            >
+              {l}
+            </a>
+          ))}
+          <a className="mobileonly" href="/launch">
+            Launch events
+          </a>
+        </nav>
+        <div className="tools">
+          <a
+            className="circle user"
+            href="/coins"
+            aria-label="Your profile"
+            title="My profile"
+          >
+            <UserRound />
+          </a>
+          {page !== 'book' ? <BookingLink /> : <Chat />}
+          <button
+            id="toggle"
+            aria-expanded={open}
+            aria-label="Menu"
+            onClick={() => set(!open)}
+          >
+            {open ? <X /> : <Menu />}
+          </button>
+        </div>
+      </div>
+    </header>
+  )
+}
+function Footer({ page, admin }) {
+  return (
+    <>
+      <footer id="contact">
+        <div className="wrap contactgrid">
+          <div>
+            <img className="footlogo" src="/media/ctrl.svg" alt="CTRL" />
+            <p>Gamers & Creators Lounge</p>
+            <p>Open daily from 10 am to midnight.</p>
+            <p>Opening day starts at noon.</p>
+          </div>
+          <div>
+            <h3>Find us</h3>
+            <a className="addr" href={maps} target="_blank" rel="noreferrer">
+              {address}
+            </a>
+            <Directions />
+          </div>
+          <div>
+            <h3>Get in touch</h3>
+            <Chat />
+            <a href="tel:+919999912509">
+              <Phone />
+              +91 99999 12509
+            </a>
+            <a href="mailto:ctrl.sarjapura@gmail.com">
+              <Mail />
+              ctrl.sarjapura@gmail.com
+            </a>
+            <a href={insta} target="_blank" rel="noreferrer">
+              @ctrl_sarjapura
+            </a>
+          </div>
+        </div>
+        <div className="wrap footrow">
+          <small>© CTRL Sarjapura</small>
+          <a href="/launch">Launch events</a>
+          <a href="/policies">Terms & privacy</a>
+          <a href="/policies#optout">Opt out</a>
+          <a href="/staff">Staff {admin ? 'dashboard' : 'sign-in'}</a>
+        </div>
+      </footer>
+      {!['book', 'confirmation', 'staff'].includes(page) && (
+        <div className="dock">
+          <BookingLink>Book Now</BookingLink>
+          <Chat small />
+        </div>
+      )}
+    </>
+  )
+}
+function Gallery({ cfg, i, set }) {
+  const [k, name, desc, g, Icon] = places[i]
+  return (
+    <Dialog close={() => set(null)} wide label="Lounge tour">
+      <img className="galleryPhoto" src={photo(cfg, k)} alt={name} />
+      <div className="sectionPad">
+        <div className="row">
+          <h3>{name}</h3>
+          <div className="tools">
+            <button
+              className="circle"
+              aria-label="Previous photo"
+              onClick={() => set((i + places.length - 1) % places.length)}
+            >
+              <ChevronLeft />
+            </button>
+            <button
+              className="circle"
+              aria-label="Next photo"
+              onClick={() => set((i + 1) % places.length)}
+            >
+              <ChevronRight />
+            </button>
+          </div>
+        </div>
+        <p>{desc}</p>
+        {k === 'pc' && <p>{cfg.specs}</p>}
+        {k === 'cafe' ? (
+          <MenuList cfg={cfg} />
+        ) : (
+          <>
+            <p>{cfg[k]}</p>
+            <BookingLink plan={g} d={group(g)[3][0]}>
+              Book {k === 'hero' ? 'pool' : name}
+            </BookingLink>
+          </>
+        )}
+        {illustration(cfg, k) && <small>Equipment illustration</small>}
+      </div>
+    </Dialog>
+  )
+}
+function MenuList({ cfg }) {
+  return (
+    <div className="menuList">
+      {cfg.menu
+        .split('\n')
+        .filter((line) => line.trim())
+        .map((s, i) => {
+          const [name, v] = s.split('|')
+          return (
+            <div key={i} className="row">
+              <span>{name}</span>
+              <strong>{v && money(v)}</strong>
+            </div>
+          )
+        })}
+      {cfg.demo && <small>Sample menu and prices</small>}
+    </div>
+  )
+}
+function illustration(cfg, k) {
+  return !cfg.images[k] && ['cafe', 'reset', 'pc', 'ps5', 'race'].includes(k)
+}
+const tour = [7, 6, 3]
+function Home({ cfg }) {
+  const [current, slide] = useState(0)
+  const [picture, caption] = places[tour[current]]
+
+  const [gallery, set] = useState(null)
+  const [room, roomSet] = useState(3)
+  const [key, name, desc, g] = places[room]
+  return (
+    <>
+      <div id="boot" aria-hidden="true">
+        <div>
+          <img className="logo" src="/media/ctrl.svg" alt="" />
+          <div className="loader">
+            <i />
+          </div>
+        </div>
+      </div>
+      <section className="hero">
+        <div className="scene">
+          <img
+            className="art"
+            key={picture}
+            src={photo(cfg, picture)}
+            alt={caption}
+            fetchPriority="high"
+          />
+          <div className="dust">
+            {Array.from({ length: 26 }, (_, i) => (
+              <i
+                key={i}
+                style={{
+                  '--x': ((i * 33.7) % 100) + '%',
+                  '--y': ((i * 17.3) % 100) + '%',
+                  '--d': 1 + (i % 3) + 'px',
+                  '--speed': 6 + (i % 4) + 's',
+                  '--start': -i * 0.78 + 's',
+                }}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="wrap intro">
+          <div className="pitch">
+            <div className="launch">
+              <MapPin /> Sarjapura, Bengaluru
+            </div>
+            <div className="wordmark" aria-label="Take CTRL">
+              <Word />
+            </div>
+            <p className="sub">
+              Gamers <span>&</span> Creators Lounge
+            </p>
+            <h1 className="sr">
+              Gaming Café & Co-working Space in Sarjapura, Bengaluru
+            </h1>
+            <p className="lead">
+              Play on high-refresh PCs, race in the simulators or challenge your
+              squad to PS5 and pool.
+            </p>
+            <div className="actions">
+              <BookingLink>Book a session</BookingLink>
+              <button className="btn glass" onClick={() => set(tour[current])}>
+                <Play />
+                Lounge tour
+              </button>
+            </div>
+          </div>
+          <div className="hero-bottom">
+            <a className="scroll" href="#stations">
+              <span className="mouse" />
+              Scroll to explore
+            </a>
+            <div className="slideControls">
+              <span aria-live="polite">
+                <b>0{current + 1}</b> / 03　{caption}
+              </span>
+              <button
+                className="circle"
+                aria-label="Previous space"
+                onClick={() => slide((current + 2) % 3)}
+              >
+                <ChevronLeft />
+              </button>
+              <button
+                className="circle"
+                aria-label="Next space"
+                onClick={() => slide((current + 1) % 3)}
+              >
+                <ChevronRight />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div className="games">
+        <div className="crawl">
+          <Ribbon />
+          <div aria-hidden="true">
+            <Ribbon />
+          </div>
+        </div>
+      </div>
+      <section className="wrap block" id="stations">
+        <Title label="Gaming stations">
+          Choose your <em>setup.</em>
+        </Title>
+        <div className="cards">
+          {places.slice(0, 3).map(([k, n, s, id, Icon], i) => (
+            <article
+              key={k}
+              className="station"
+              style={{ '--accent': 'var(--c' + i + ')' }}
+            >
+              <button
+                className="shot"
+                aria-label={'View ' + n}
+                onClick={() => set(i)}
+              >
+                <img src={photo(cfg, k)} alt={n} />
+                {illustration(cfg, k) && (
+                  <small className="illustration">Illustration</small>
+                )}
+              </button>
+              <div className="sectionPad">
+                <h3>
+                  <Icon />
+                  {n}
+                </h3>
+                <p>{s}</p>
+                <details>
+                  <summary>Games & equipment</summary>
+                  <p>
+                    {i === 0
+                      ? cfg.specs
+                      : i === 1
+                        ? '4K HDR screen, DualSense controllers and surround audio.'
+                        : 'Force-feedback wheel and load-cell pedals.'}
+                  </p>
+                  <p>{cfg[k]}</p>
+                </details>
+                <div className="row">
+                  <strong>
+                    {money(rate(cfg, id, group(id)[3][0]))} /{' '}
+                    {minutes(group(id)[3][0])}
+                  </strong>
+                  <BookingLink plan={id} d={group(id)[3][0]} style="rim">
+                    Book
+                  </BookingLink>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+        <div className="poolbar">
+          <button className="shot" onClick={() => set(6)}>
+            <img
+              loading="lazy"
+              src={photo(cfg, 'pool')}
+              alt="View the pool table"
+            />
+          </button>
+          <div>
+            <h3>Pool table</h3>
+            <p>
+              Play a frame between matches. {money(cfg.rates.pool)} per 30 min.
+            </p>
+          </div>
+          <BookingLink plan="pool" d={30} style="rim">
+            Book pool
+          </BookingLink>
+        </div>
+      </section>
+      <section className="band" id="lounge">
+        <div className="wrap block">
+          <Title label="Inside CTRL">
+            Beyond the <em>game.</em>
+          </Title>
+          <div className="split">
+            <div>
+              <div className="tabs">
+                {places.slice(3, 6).map(([, n, , id, Icon], i) => (
+                  <button
+                    key={n}
+                    className={room === i + 3 ? 'active' : ''}
+                    onClick={() => roomSet(i + 3)}
+                  >
+                    <Icon />
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <h3>{name}</h3>
+              <p>{desc}</p>
+              {room === 5 ? (
+                <MenuList cfg={cfg} />
+              ) : (
+                <div className="actions">
+                  <BookingLink plan={g} d={group(g)[3][0]}>
+                    Book {room === 3 ? 'a desk' : 'a chair'}
+                  </BookingLink>
+                  {room === 4 && (
+                    <BookingLink plan="foot" d={15} style="rim">
+                      Foot massager
+                    </BookingLink>
+                  )}
+                </div>
+              )}
+            </div>
+            <button className="shot" onClick={() => set(room)}>
+              <img key={key} loading="lazy" src={photo(cfg, key)} alt={name} />
+              {illustration(cfg, key) && (
+                <small className="illustration">Illustration</small>
+              )}
+            </button>
+          </div>
+        </div>
+      </section>
+      <section className="wrap block" id="pricing">
+        <Title label="Session pricing">
+          Pick your <em>pass.</em>
+        </Title>
+        <p>PC packages per station. Pay when you arrive.</p>
+        <div className="cards">
+          {[
+            ['Warm-up', 60, 'A quick game on your own.'],
+            ['Ranked', 180, 'Squad seating and an energy drink.'],
+            ['Endurance', 300, 'Squad seating and a snack combo.'],
+          ].map(([n, d, s], i) => (
+            <div
+              className={'panel pass ' + (i === 1 ? 'featured' : '')}
+              key={n}
+            >
+              <h3>{n}</h3>
+              <p>{s}</p>
+              <div className="price">
+                {money(cfg.rates['pro' + d])}
+                <small> / {minutes(d)}</small>
+              </div>
+              <BookingLink plan="pro" d={d} style={i === 1 ? 'primary' : 'rim'}>
+                Book {n}
+              </BookingLink>
+            </div>
+          ))}
+        </div>
+        <div className="pricegrid">
+          {groups.slice(1).map(([id, n, , d]) => (
+            <a
+              href={'/book?plan=' + id + '&duration=' + d[0]}
+              key={id}
+              className="row"
+            >
+              <span>{n}</span>
+              <strong>
+                {money(rate(cfg, id, d[0]))} <small>/ {minutes(d[0])}</small>
+              </strong>
+            </a>
+          ))}
+        </div>
+        <details>
+          <summary>How booking works</summary>
+          <p>
+            Choose a station and duration. For groups, add more stations and
+            pick a time when all are free.
+          </p>
+          <p>
+            Enter your contact details and select Confirm booking. Save your
+            booking ID and show it at the counter when you arrive to pay.
+          </p>
+          <p>
+            To earn CTRL Coins, complete your{' '}
+            <a href="/coins" className="inline">
+              member profile
+            </a>{' '}
+            before your visit.
+          </p>
+        </details>
+      </section>
+      <div className="rewardband">
+        <div className="wrap">
+          <div>
+            <div className="launch">
+              <Coins />
+              Member rewards
+            </div>
+            <h2>
+              Earn <em>CTRL Coins.</em>
+            </h2>
+            <p>
+              Earn 10 coins for every ₹100 paid. Every 10 coins give you ₹1 of
+              credit for gaming or Coco Café.
+            </p>
+          </div>
+          <a className="btn primary" href="/coins">
+            Join CTRL Coins
+          </a>
+        </div>
+      </div>
+      {gallery !== null && <Gallery cfg={cfg} i={gallery} set={set} />}
+    </>
+  )
+}
+function Event({ event, cfg, person }) {
+  const [done, ok] = useState(false),
+    [busy, set] = useState(false),
+    [error, err] = useState('')
+  async function submit(e) {
+    const data = dataOf(e)
+    set(true)
+    err('')
+    try {
+      await api('signup', { ...data, event })
+      ok(true)
+      track('sign_up', { method: event })
+    } catch (e) {
+      err(e.message)
+    } finally {
+      set(false)
+    }
+  }
+  return (
+    <div className="panel">
+      <h3>
+        {event === 'Offer' ? <Gift /> : <Trophy />}
+        {event === 'Offer' ? 'Opening offer' : 'Tournament'}
+      </h3>
+      <p className="flow">{event === 'Offer' ? cfg.offer : cfg.tournament}</p>
+      {done ? (
+        <Notice>
+          You’re on the {event.toLowerCase()} list. Keep this page handy for
+          updates.
+        </Notice>
+      ) : (
+        <form onSubmit={submit}>
+          <ContactFields person={person} />
+          <Consent />
+          <Notice error={error} />
+          <button disabled={busy} className="btn primary">
+            {busy
+              ? 'Saving…'
+              : event === 'Offer'
+                ? 'Join the offer list'
+                : 'Join the tournament list'}
+          </button>
+        </form>
+      )}
+    </div>
+  )
+}
+function Launch(props) {
+  const [url, set] = useState('')
+  useEffect(() => set(window.location.origin + '/launch'), [])
+  return (
+    <div className="wrap inside">
+      <Title label="Sarjapura, Bengaluru">
+        Opening <em>day.</em>
+      </Title>
+      <h3>{tagline}</h3>
+      <div className="actions">
+        <Directions />
+        <a
+          className="text"
+          href={
+            'https://wa.me/?text=' +
+            encodeURIComponent('Join me at CTRL Sarjapura! ' + url)
+          }
+          target="_blank"
+          rel="noreferrer"
+        >
+          <MessageCircle />
+          Share on WhatsApp
+        </a>
+      </div>
+      <div className="two">
+        {['Offer', 'Tournament'].map((event) => (
+          <Event key={event} event={event} cfg={props.cfg} person={props} />
+        ))}
+      </div>
+      <h3>Opening FAQs</h3>
+      {[
+        [
+          'When can I play?',
+          'Sessions start at noon on 1 January 2027. Regular hours are 10 am to midnight every day. All times are in Bengaluru.',
+        ],
+        [
+          'Does signing up reserve a station?',
+          'The lists are for event updates. To reserve a specific time, use Book a session and keep the booking ID.',
+        ],
+        [
+          'Can we book as a group?',
+          'Yes. Add different station types, set the quantities and pick a start time when they are all free.',
+        ],
+        ['How do I pay?', 'Pay at the lounge counter when you arrive.'],
+      ].map(([q, a]) => (
+        <details key={q}>
+          <summary>{q}</summary>
+          <p>{a}</p>
+        </details>
+      ))}
+    </div>
+  )
+}
+function Policies({ cfg, ga, pixel }) {
+  const [msg, set] = useState(''),
+    [error, err] = useState('')
+  return (
+    <section className="wrap inside narrow">
+      <Title label="Before you visit">
+        Lounge <em>policies.</em>
+      </Title>
+      {cfg.demo && <small>Draft for owner review</small>}
+      <h3>Booking terms</h3>
+      <p>
+        Choose your stations and start time. Your booking is reserved when a
+        confirmation ID appears. All times are in India Standard Time. Pay the
+        displayed total at the lounge counter. Keep your booking reference
+        private.
+      </p>
+      <h3>Cancellation & late arrival</h3>
+      <p className="flow">{cfg.cancellation}</p>
+      <h3>Age rules</h3>
+      <p className="flow">{cfg.age}</p>
+      <h3>CTRL Coins</h3>
+      <p>
+        Sign in and complete your profile before your visit. You earn 10 coins
+        for each full ₹100 paid per bill, after credit. Every 10 coins give you
+        ₹1 off. Reserve credit in your wallet and show the request ID at
+        checkout. You can release unused credit in your wallet. Staff review
+        feedback and social submissions once per activity each day.
+      </p>
+      <h3>Privacy</h3>
+      <p>
+        CTRL stores your contact details, selected stations, visit dates,
+        sign-up source and communication choices for reservations and event
+        administration. Your member profile also stores age, category, games,
+        submitted profile links and optional location details. Authorised staff
+        can access these records to run the lounge and process rewards. Booking
+        notices may use an email delivery provider.
+      </p>
+      <p>
+        CTRL records when you opt in to WhatsApp offers. We exclude opted-out
+        numbers from marketing. Use the form below to stop offers, or contact
+        ctrl.sarjapura@gmail.com for access, correction or deletion requests.
+      </p>
+      {(ga || pixel) && (
+        <>
+          <p>
+            With permission, we use Google Analytics and Meta Pixel to measure
+            site activity.
+          </p>
+          <button
+            className="text"
+            onClick={() => {
+              localStorage.removeItem('ctrl-stats')
+              location.reload()
+            }}
+          >
+            Change analytics preference
+          </button>
+        </>
+      )}
+      <form
+        className="panel"
+        id="optout"
+        onSubmit={async (e) => {
+          const data = dataOf(e)
+          err('')
+          try {
+            await api('optout', data)
+            set('This number is excluded from WhatsApp offers.')
+          } catch (e) {
+            err(e.message)
+          }
+        }}
+      >
+        <h3>Stop WhatsApp offers</h3>
+        <label>
+          Mobile number
+          <input type="tel" name="phone" required placeholder="+91" />
+        </label>
+        <Notice error={error}>{msg}</Notice>
+        <button className="btn rim">Opt out</button>
+      </form>
+    </section>
+  )
+}
+export default function Screen(props) {
+  const { page } = props,
+    View =
+      {
+        book: Book,
+        launch: Launch,
+        policies: Policies,
+        staff: Staff,
+        coins: Account,
+        confirmation: Receipt,
+      }[page] || Home
+  return (
+    <>
+      {!props.online && (
+        <div className="offline" role="status">
+          Booking services are temporarily unavailable.{' '}
+          <a href={help()}>Contact the lounge</a>
+        </div>
+      )}
+      {!page && <Strip />}
+      <Header {...props} />
+      <main>
+        <View {...props} />
+      </main>
+      <Footer {...props} />
+      {!['staff', 'coins', 'confirmation'].includes(page) && (
+        <Analytics ga={props.ga} pixel={props.pixel} />
+      )}
+    </>
+  )
+}

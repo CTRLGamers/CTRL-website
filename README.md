@@ -1,0 +1,31 @@
+# CTRL Gamers & Creators Lounge
+
+Next.js App Router on Vercel, with Supabase Auth, Postgres, Edge Functions and Storage. The main site is at `/`. Guests can reserve at `/book`, save a receipt at `/confirmation`, join opening lists at `/launch` and review terms or opt out of offers at `/policies`. Member registration, credits and bookings live at `/coins`. The counter and owner tools are at `/staff`.
+
+## Launch checklist
+
+1. Import [CTRLGamers/CTRL-website](https://github.com/CTRLGamers/CTRL-website) in the client's Vercel team. Select the root directory, Next.js, Node 24 and branch `main`. Use the default build settings. The checked-in public project configuration uses the deployed `ctrl-api` service. The default Vercel deployment requires **no password or secret key**. Keep preview access private while testing. Preview builds use the same database unless you configure a separate Supabase project.
+2. Set the [Supabase Auth site URL](https://supabase.com/dashboard/project/bjmefvbetoyzcswwwzom/auth/url-configuration) to the client’s Vercel production URL. Update it when the domain is connected.
+3. Under [Auth email templates](https://supabase.com/dashboard/project/bjmefvbetoyzcswwwzom/auth/templates), use [the CTRL email](supabase/templates/signin.html) for both **Confirm signup** and **Magic Link or OTP**. Set the subject to “Your CTRL sign-in code”. Keep email confirmation enabled. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) for public sign-in. Test a new address and a returning address. A shared inbox with access to the owner mailbox also has access to the staff dashboard.
+4. Sign in at `/staff` with the verified owner email **ctrl.sarjapura@gmail.com**. In Settings, verify the prices, games, age and cancellation policies, alert mailbox and staff list. Only trusted staff should be added. Check the sample Coco Café menu and draft labels. Replace illustration assets with approved photos as they arrive. The lounge, pool and meeting room use retouched venue images.
+5. For automatic booking messages, set `RESEND_API_KEY` and `CTRL_FROM` as [Supabase Edge Function secrets](https://supabase.com/dashboard/project/bjmefvbetoyzcswwwzom/functions/secrets). Use a sender on a verified domain. These messages are separate from login OTPs. Without a sender the booking is saved, the receipt is shown and notifications stay in **Email queue**. Review the queue before retrying entries.
+6. Leave SMS off until a [Supabase phone provider](https://supabase.com/docs/guides/auth/phone-login) is configured. Then enable Phone in Auth, set `CTRL_SMS_ENABLED=true` on Vercel and redeploy. Test linking from an existing member profile before switching login methods. A phone number on a contact form is never sufficient to open a wallet.
+7. Check the production URL on a phone and desktop. With permission, book one test slot, check the assigned unit in the staff schedule, confirm email delivery and cancel it. Verify that the time reappears. Use a staging database for settlement tests. Sales create permanent accounting records.
+
+## Running the lounge
+
+- Opening is 1 January 2027 at noon IST. Regular hours are 10 am to midnight. Slot increments are 15 minutes. The inventory is 4 Pro PCs, 1 Amateur PC, 1 PS5, 2 simulators and 1 each for pool, co-working, massage chair and foot massager. Co-working uses a day pass. See [catalog](lib/catalog.mjs) for defaults.
+- Keep Bookings open to monitor the schedule. Enter phone bookings and walk-ins before seating visitors. All items in one order share a start time. Changing or cancelling an order releases the previous capacity in the same transaction. Check the revision if another staff member has already handled a reservation.
+- Select **Take payment** after a session starts. Verify the amount received before confirming. For a walk-in, use the member’s registered phone and email. For a café bill, enter a unique receipt number, the full bill and the member phone where applicable. Reports use the settlement date in India.
+- Members earn 10 coins for each full ₹100 collected on one bill. A ₹450 payment earns 40 coins. Ten coins buy ₹1 of credit. The member reserves credit in whole rupees, chooses Gaming or Café and shows the request ID on their device. Staff apply that ID to the matching bill. The balance, discount, earned coins and receipt settle together. The member can release an unused request. Review social and feedback tasks manually. Both bonuses default to zero pending approval of specific amounts.
+- Use the dedicated WhatsApp opt-in download for campaigns. The general customer export includes operational contacts. Opt-outs persist. No promotional messages are sent automatically.
+
+## Development
+
+Use Node 24 and run `npm ci`, `npm test` and `npm run build`. Run `npm run demo` for local-only guest reservations with a temporary PostgreSQL database and no email, SMS or staff sign-in. Restarting the demo resets its data. Normal `npm run dev` and `npm start` use the configured remote service. Never run automated write tests against a production backend.
+
+The client project already has the migrations and the public photo bucket. The `ctrl` schema has row-level security and no browser table grants. The Edge Function accepts public guest actions and checks all supplied sessions with Supabase Auth. It derives roles from verified email and checks permissions for every private operation. The public bucket contains venue photographs only.
+
+For a separate installation, use a clean Supabase project, set your own `CTRL_OWNER` in Edge Function secrets, apply the migrations in order, deploy `supabase/functions/ctrl-api` and override both public project variables from [.env.example](.env.example). Set the correct project reference when linking the CLI. The function imports the shared modules in `lib`. Redeploy the function when changing those modules. A Vercel build updates the web server only. Keep the schema private and the storage bucket limited to WebP photos.
+
+For an optional direct server connection, `CTRL_USE_DATABASE=1` switches the Next server to a TLS Postgres connection using `DATABASE_URL`. This is independent of the default Edge deployment. The direct server then owns the sender, owner and optional media storage variables. Never expose privileged credentials in a client bundle, logs or repository.

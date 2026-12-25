@@ -1,0 +1,461 @@
+import { useEffect, useState, useRef } from 'react'
+import {
+  Plus,
+  Minus,
+  Trash2,
+  Check,
+  CircleCheck,
+  CalendarDays,
+  Copy,
+  Printer,
+  MapPin,
+} from 'lucide-react'
+import {
+  group,
+  groups,
+  rate,
+  money,
+  first,
+  minutes,
+  clock,
+  dateLabel,
+  maps,
+  itemText,
+  address,
+} from '../lib/catalog.mjs'
+import {
+  api,
+  track,
+  Title,
+  ContactFields,
+  Consent,
+  Chat,
+  Directions,
+  Notice,
+  dataOf,
+} from './common'
+const mk = (key, d) => ({
+  key,
+  duration: group(key)[3].includes(d) ? d : group(key)[3][0],
+  qty: 1,
+})
+export function Book({
+  cfg,
+  email,
+  phone,
+  fullName,
+  staffMode = false,
+  existing,
+  onSave,
+}) {
+  const [lines, change] = useState(existing?.items || [mk('pro', 60)]),
+    [day, setDay] = useState(existing?.day || ''),
+    [times, setTimes] = useState(null),
+    [start, select] = useState(null),
+    [busy, button] = useState(false),
+    [error, err] = useState(''),
+    [refresh, rerun] = useState(0),
+    [initial, started] = useState(false),
+    [lookup, failed] = useState('')
+  const edit = existing?.id,
+    rev = existing?.rev
+  const attempt = useRef(null)
+  useEffect(() => {
+    if (!staffMode) {
+      const q = new URLSearchParams(location.search)
+      if (group(q.get('plan')))
+        change([mk(q.get('plan'), Number(q.get('duration')))])
+    }
+    setDay(existing?.day || first())
+    started(true)
+  }, [])
+  useEffect(() => {
+    let stale = false
+    if (!day || !initial) return
+    setTimes(null)
+    select(null)
+    failed('')
+    const read = async (init) => {
+      try {
+        const { slots } = await api('slots', { items: lines, day, edit, rev })
+        if (stale) return
+        setTimes(slots)
+        failed('')
+        select((t) =>
+          slots.includes(t)
+            ? t
+            : init && existing && slots.includes(existing.start)
+              ? existing.start
+              : null,
+        )
+      } catch (e) {
+        if (!stale) {
+          failed(e.message)
+          setTimes([])
+        }
+      }
+    }
+    read(true)
+    const timer = setInterval(() => {
+      if (!document.hidden) read(false)
+    }, 20000)
+    return () => {
+      stale = true
+      clearInterval(timer)
+    }
+  }, [lines, day, refresh, initial])
+  const update = (j, props) =>
+    change(lines.map((l, i) => (i === j ? { ...l, ...props } : l)))
+  const remaining = groups.filter((g) => !lines.some((l) => l.key === g[0]))
+  const total = lines.reduce(
+    (s, l) => s + rate(cfg, l.key, l.duration) * l.qty,
+    0,
+  )
+  async function submit(e) {
+    const details = dataOf(e)
+    err('')
+    if (start === null || !times?.includes(start)) {
+      err('Pick a free time for all your stations.')
+      return
+    }
+    button(true)
+    try {
+      const payload = {
+        ...details,
+        day,
+        items: lines,
+        start,
+        price: total,
+        edit,
+        rev,
+      }
+      const selection = JSON.stringify(payload)
+      if (attempt.current?.selection !== selection)
+        attempt.current = { selection, id: crypto.randomUUID() }
+      const result = await api('book', {
+        ...payload,
+        attempt: attempt.current.id,
+      })
+      if (staffMode) {
+        onSave(result)
+        return
+      }
+      track('booking_complete', { value: result.price, currency: 'INR' })
+      try {
+        sessionStorage.setItem(
+          'mail:' + result.id,
+          result.emailed ? 'yes' : 'no',
+        )
+      } catch {}
+      window.location.assign('/confirmation#' + result.id)
+    } catch (e) {
+      button(false)
+      err(e.message)
+      if (/slot|time/.test(e.message)) rerun((n) => n + 1)
+    }
+  }
+  return (
+    <div className={staffMode ? '' : 'wrap inside'}>
+      <Title label={staffMode ? 'Front desk' : 'Sarjapura · Bengaluru'}>
+        {edit ? 'Change a ' : staffMode ? 'Add a ' : 'Book a '}
+        <em>session.</em>
+      </Title>
+      <p>Choose your setup and a shared start time. Pay at the counter.</p>
+      <form
+        className={'booking ' + (staffMode ? 'compact' : '')}
+        onSubmit={submit}
+      >
+        <div className="stack">
+          <div className="panel">
+            <h3>Stations</h3>
+            {lines.map((l, i) => {
+              const g = group(l.key)
+              return (
+                <div className="selection" key={i}>
+                  <div className="stationline">
+                    <label>
+                      Station
+                      <select
+                        aria-label={'Station ' + (i + 1)}
+                        value={l.key}
+                        onChange={(e) => update(i, mk(e.target.value))}
+                      >
+                        {groups
+                          .filter(
+                            (g) => g[0] === l.key || remaining.includes(g),
+                          )
+                          .map(([k, n]) => (
+                            <option key={k} value={k}>
+                              {n}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <label>
+                      Duration
+                      <select
+                        aria-label={'Duration ' + (i + 1)}
+                        value={l.duration}
+                        onChange={(e) =>
+                          update(i, { duration: +e.target.value })
+                        }
+                      >
+                        {g[3].map((v) => (
+                          <option key={v} value={v}>
+                            {minutes(v)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div>
+                      <span className="label">Quantity</span>
+                      <div className="stepper">
+                        <button
+                          type="button"
+                          aria-label="Decrease quantity"
+                          disabled={l.qty === 1}
+                          onClick={() => update(i, { qty: l.qty - 1 })}
+                        >
+                          <Minus />
+                        </button>
+                        <b>{l.qty}</b>
+                        <button
+                          type="button"
+                          aria-label="Increase quantity"
+                          disabled={l.qty >= g[2]}
+                          onClick={() => update(i, { qty: l.qty + 1 })}
+                        >
+                          <Plus />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="row">
+                    <small>
+                      {g[2]} {g[2] === 1 ? 'unit' : 'units'} ·{' '}
+                      {money(rate(cfg, l.key, l.duration))} each
+                    </small>
+                    {lines.length > 1 && (
+                      <button
+                        type="button"
+                        className="text"
+                        aria-label="Remove station"
+                        onClick={() => change(lines.filter((_, j) => j !== i))}
+                      >
+                        <Trash2 />
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+            {remaining.length > 0 && (
+              <button
+                type="button"
+                className="text"
+                onClick={() => change([...lines, mk(remaining[0][0])])}
+              >
+                <Plus />
+                Add another station type
+              </button>
+            )}
+          </div>
+          <section className="panel">
+            <h3>When are you playing?</h3>
+            <label>
+              Visit date
+              <input
+                aria-label="Visit date"
+                type="date"
+                min={first()}
+                value={day}
+                required
+                onChange={(e) => setDay(e.target.value)}
+              />
+            </label>
+            <div className="row">
+              <b>Available times · IST</b>
+              <button
+                type="button"
+                onClick={() => rerun((n) => n + 1)}
+                className="text"
+              >
+                Refresh
+              </button>
+            </div>
+            <p className="hint">
+              Opening day starts at noon. All sessions end by midnight.
+            </p>
+            {lookup ? (
+              <Notice error={lookup} />
+            ) : !day ? (
+              <p>Choose a date.</p>
+            ) : times === null ? (
+              <p>Checking availability…</p>
+            ) : times.length ? (
+              <div className="timegrid">
+                {times.map((t) => (
+                  <button
+                    type="button"
+                    aria-pressed={start === t}
+                    key={t}
+                    onClick={() => {
+                      select(t)
+                      err('')
+                    }}
+                  >
+                    {clock(t)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p>
+                No slots available for this combination. Try another date or
+                duration.
+              </p>
+            )}
+          </section>
+        </div>
+        <div className="panel summary">
+          <h3>{staffMode ? 'Customer details' : 'Your session'}</h3>
+          <p>
+            {day && dateLabel(day)}
+            {start !== null ? ' · ' + clock(start) + ' IST' : ''}
+          </p>
+          {lines.map((l) => (
+            <div className="row" key={l.key}>
+              <span>
+                {l.qty} × {group(l.key)[1]} · {minutes(l.duration)}
+              </span>
+              <b>{money(l.qty * rate(cfg, l.key, l.duration))}</b>
+            </div>
+          ))}
+          <div className="row total">
+            <strong>At the counter</strong>
+            <strong>{money(total)}</strong>
+          </div>
+          <small>
+            Members earn {Math.floor(total / 100) * 10} coins on full payment.
+            Credit reduces the eligible spend.
+          </small>
+          {staffMode && !edit && (
+            <label>
+              Booking source
+              <select name="source">
+                <option>Walk-in</option>
+                <option>Phone</option>
+              </select>
+            </label>
+          )}
+          <ContactFields
+            person={existing || (staffMode ? {} : { email, phone, fullName })}
+          />
+          <Consent />
+          <Notice error={error} />
+          <button
+            className="btn primary"
+            disabled={busy || !day || !times?.length}
+          >
+            <CalendarDays />
+            {busy ? 'Saving…' : edit ? 'Save changes' : 'Confirm booking'}
+          </button>
+          <small>
+            By booking, you accept the{' '}
+            <a className="inline" href="/policies" target="_blank">
+              terms, age and cancellation rules
+            </a>
+            .
+          </small>
+          {!staffMode && <Chat />}
+        </div>
+      </form>
+    </div>
+  )
+}
+function wasEmailed(id) {
+  try {
+    return sessionStorage.getItem('mail:' + id) === 'yes'
+  } catch {
+    return false
+  }
+}
+export function Receipt() {
+  const [r, set] = useState(null),
+    [error, err] = useState(''),
+    [msg, copy] = useState('Copy ID')
+  useEffect(() => {
+    api('receipt', { id: location.hash.slice(1) })
+      .then(set)
+      .catch((e) => err(e.message))
+  }, [])
+  return (
+    <div className="wrap inside narrow">
+      {!r ? (
+        error ? (
+          <Notice error={error} />
+        ) : (
+          <p>Looking up your session…</p>
+        )
+      ) : (
+        <div className="panel receipt">
+          <CircleCheck size={52} />
+          <h2>
+            Booking <em>{r.status.toLowerCase()}.</em>
+          </h2>
+          <div className="row">
+            <strong>{r.id}</strong>
+            <button
+              className="text"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(r.id)
+                  copy('Copied')
+                } catch {
+                  copy('Select the ID to copy it')
+                }
+              }}
+            >
+              <Copy />
+              {msg}
+            </button>
+          </div>
+          <h3>
+            {dateLabel(r.day)} · {clock(r.start)} IST
+          </h3>
+          {r.items.map((i) => (
+            <div key={i.key} className="row">
+              {itemText([i])}
+              <b>{money(i.price)}</b>
+            </div>
+          ))}
+          <div className="total row">
+            <b>
+              {r.status === 'Cancelled'
+                ? 'Cancelled total'
+                : r.status === 'Completed'
+                  ? 'Paid at the counter'
+                  : 'Pay at the counter'}
+            </b>
+            <b>{money(r.paid ?? r.price)}</b>
+          </div>{' '}
+          {!!r.credit && <p>{money(r.credit)} paid with CTRL Coins</p>}
+          <p>{address}</p>
+          <p>
+            {r.status === 'Confirmed' && wasEmailed(r.id)
+              ? 'Confirmation email sent.'
+              : 'Save this page as your receipt.'}
+          </p>
+          <div className="actions">
+            <Directions />
+            <button className="text" onClick={() => window.print()}>
+              <Printer />
+              Print / save PDF
+            </button>
+          </div>
+          <Chat id={r.id} />
+        </div>
+      )}
+    </div>
+  )
+}
