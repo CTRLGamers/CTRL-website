@@ -32,7 +32,13 @@ const p = {
 }
 const ps = { key: 'ps', qty: 1, duration: 60 },
   pc = { key: 'pro', qty: 4, duration: 180 }
-const b = { ...p, items: [ps], day: when, start: 720, price: 249 }
+const b = {
+  ...p,
+  items: [ps],
+  day: when,
+  start: 720,
+  price: [0, 6].includes(new Date(when).getUTCDay()) ? 199 : 149,
+}
 test('opening day, midnight and past slots', async () => {
   const { anon } = await setup()
   const s = times(OPEN, [ps], [], '2026-12-24T19:04:00.000Z')
@@ -58,7 +64,11 @@ test('simultaneous phone / web reservation, no duplicate or partial holds', asyn
   const slots = (await anon('slots', b)).slots
   assert(!slots.includes(735))
   assert(slots.includes(780))
-  const mix = { ...b, items: [pc, ps], price: 2049 }
+  const mix = {
+    ...b,
+    items: [pc, ps],
+    price: b.price + 12 * (b.price === 149 ? 119 : 159),
+  }
   await assert.rejects(anon('book', mix))
   assert.equal(
     (await db.query('select count(*)::int n from ctrl.occupancy')).rows[0].n,
@@ -73,7 +83,10 @@ test('simultaneous phone / web reservation, no duplicate or partial holds', asyn
     (await db.query('select count(*)::int n from ctrl.occupancy')).rows[0].n,
     52,
   )
-  assert.equal((await anon('receipt', { id: r.id })).price, 2049)
+  assert.equal(
+    (await anon('receipt', { id: r.id })).price,
+    b.price + 12 * (b.price === 149 ? 119 : 159),
+  )
 })
 test('walk-in edits, stale revision check, no customer data access', async () => {
   const { owner, anon, fan } = await setup()
@@ -124,12 +137,17 @@ test('one credit per visit, feedback review, no double redemption', async () => 
     await db.query("update ctrl.bookings set day='2025-01-01' where id=$1", [
       r.id,
     ])
-    await owner('status', { id: r.id, rev: 1, status: 'Completed', paid: 249 })
+    await owner('status', {
+      id: r.id,
+      rev: 1,
+      status: 'Completed',
+      paid: b.price,
+    })
     await assert.rejects(
-      owner('status', { id: r.id, rev: 1, status: 'Completed', paid: 249 }),
+      owner('status', { id: r.id, rev: 1, status: 'Completed', paid: b.price }),
     )
   }
-  assert.equal((await fan('account')).balance, 40)
+  assert.equal((await fan('account')).balance, 20)
   const { cfg } = await settings(env)
   cfg.feedback = 5
   await owner('content', { cfg, staff: '', alerts: env.CTRL_OWNER })
@@ -139,13 +157,13 @@ test('one credit per visit, feedback review, no double redemption', async () => 
   })
   await owner('review', { id: feedback.id, approve: true })
   await assert.rejects(owner('review', { id: feedback.id, approve: true }))
-  const drink = await fan('claim', { category: 'Café', credit: 4 })
-  await assert.rejects(fan('claim', { category: 'Café', credit: 4 }))
+  const drink = await fan('claim', { category: 'Café', credit: 2 })
+  await assert.rejects(fan('claim', { category: 'Café', credit: 2 }))
   await assert.rejects(owner('review', { id: drink.id, approve: true }))
   const sale = {
     phone: p.phone,
     price: 70,
-    paid: 66,
+    paid: 68,
     claim: drink.id,
     receipt: 'DEMO1',
   }
@@ -157,7 +175,7 @@ test('one credit per visit, feedback review, no double redemption', async () => 
 test('configurable prices and sender, email delivery with mock provider', async () => {
   const { owner, env, anon } = await setup()
   const { cfg } = await settings(env)
-  cfg.rates.ps = 300
+  cfg.rates.ps = cfg.rates.psHappy = 300
   await owner('content', { cfg, staff: '', alerts: env.CTRL_OWNER })
   await assert.rejects(anon('book', b))
   env.RESEND_API_KEY = 'local-test'
@@ -360,7 +378,7 @@ test('a retried checkout request cannot reserve a second free PC', async () => {
   const { anon, owner } = await setup()
   const selection = {
     ...b,
-    price: 450,
+    price: b.price === 149 ? 357 : 477,
     items: [{ ...pc, qty: 1 }],
     attempt: crypto.randomUUID(),
   }
@@ -372,4 +390,36 @@ test('a retried checkout request cannot reserve a second free PC', async () => {
   assert.equal((await owner('board')).bookings.length, 1)
   assert.equal((await owner('board')).messages.length, 2)
   assert.equal(r2.email, undefined)
+})
+test('happy cutoffs, weekend, bundle, chair, desk and unwind', async () => {
+  const { anon } = await setup()
+  const day = '2099-01-05'
+  const book = (key, duration, start, price, bundle = false) =>
+    anon('book', {
+      ...b,
+      day,
+      items: [{ key, duration, qty: 1, bundle }],
+      start,
+      price,
+    })
+  await book('sim', 60, 960, 349)
+  await book('sim', 60, 975, 449)
+  await book('pro', 180, 840, 399, true)
+  await assert.rejects(book('pro', 180, 855, 399, true))
+  await book('chair', 20, 990, 149)
+  await anon('book', {
+    ...b,
+    day,
+    start: 600,
+    items: [
+      { key: 'desk', duration: 600, qty: 1 },
+      { key: 'foot', duration: 20, qty: 1 },
+    ],
+    price: 498,
+  })
+  await anon('book', { ...b, day: '2099-01-10', price: 199 })
+  assert.equal(
+    times('2099-01-10', [{ key: 'desk', duration: 240, qty: 1 }], []).length,
+    0,
+  )
 })

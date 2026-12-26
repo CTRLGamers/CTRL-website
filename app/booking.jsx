@@ -14,6 +14,7 @@ import {
   group,
   groups,
   rate,
+  passName,
   money,
   first,
   minutes,
@@ -64,7 +65,12 @@ export function Book({
     if (!staffMode) {
       const q = new URLSearchParams(location.search)
       if (group(q.get('plan')))
-        change([mk(q.get('plan'), Number(q.get('duration')))])
+        change([
+          {
+            ...mk(q.get('plan'), Number(q.get('duration'))),
+            bundle: q.has('bundle'),
+          },
+        ])
     }
     setDay(existing?.day || first())
     started(true)
@@ -108,7 +114,7 @@ export function Book({
     change(lines.map((l, i) => (i === j ? { ...l, ...props } : l)))
   const remaining = groups.filter((g) => !lines.some((l) => l.key === g[0]))
   const total = lines.reduce(
-    (s, l) => s + rate(cfg, l.key, l.duration) * l.qty,
+    (s, l) => s + rate(cfg, l.key, l.duration, day, start, lines) * l.qty,
     0,
   )
   async function submit(e) {
@@ -178,7 +184,9 @@ export function Book({
                       <select
                         aria-label={'Station ' + (i + 1)}
                         value={l.key}
-                        onChange={(e) => update(i, mk(e.target.value))}
+                        onChange={(e) =>
+                          update(i, { ...mk(e.target.value), bundle: false })
+                        }
                       >
                         {groups
                           .filter(
@@ -195,16 +203,24 @@ export function Book({
                       Duration
                       <select
                         aria-label={'Duration ' + (i + 1)}
-                        value={l.duration}
+                        value={l.bundle ? 'bundle' : l.duration}
                         onChange={(e) =>
-                          update(i, { duration: +e.target.value })
+                          update(i, {
+                            duration: +e.target.value || 180,
+                            bundle: e.target.value === 'bundle',
+                          })
                         }
                       >
                         {g[3].map((v) => (
                           <option key={v} value={v}>
-                            {minutes(v)}
+                            {passName(l.key, v)}
                           </option>
                         ))}
+                        {l.key === 'pro' && (
+                          <option value="bundle">
+                            {passName('pro', 180, true)}
+                          </option>
+                        )}
                       </select>
                     </label>
                     <div>
@@ -233,7 +249,8 @@ export function Book({
                   <div className="row">
                     <small>
                       {g[2]} {g[2] === 1 ? 'unit' : 'units'} ·{' '}
-                      {money(rate(cfg, l.key, l.duration))} each
+                      {money(rate(cfg, l.key, l.duration, day, start, lines))}{' '}
+                      each
                     </small>
                     {lines.length > 1 && (
                       <button
@@ -285,7 +302,10 @@ export function Book({
               </button>
             </div>
             <p className="hint">
-              Opening day starts at noon. All sessions end by midnight.
+              Happy hours apply to sessions entirely within Mon–Fri, 10 am–5 pm
+              IST. The gamer bundle and Sprint are available only then. Select a
+              time for your exact total. Opening day starts at noon. All
+              sessions end by midnight.
             </p>
             {lookup ? (
               <Notice error={lookup} />
@@ -306,6 +326,16 @@ export function Book({
                     }}
                   >
                     {clock(t)}
+                    <small>
+                      {money(
+                        lines.reduce(
+                          (sum, l) =>
+                            sum +
+                            l.qty * rate(cfg, l.key, l.duration, day, t, lines),
+                          0,
+                        ),
+                      )}
+                    </small>
                   </button>
                 ))}
               </div>
@@ -326,17 +356,24 @@ export function Book({
           {lines.map((l) => (
             <div className="row" key={l.key}>
               <span>
-                {l.qty} × {group(l.key)[1]} · {minutes(l.duration)}
+                {l.qty} × {group(l.key)[1]} ·{' '}
+                {passName(l.key, l.duration, l.bundle)}
               </span>
-              <b>{money(l.qty * rate(cfg, l.key, l.duration))}</b>
+              <b>
+                {money(l.qty * rate(cfg, l.key, l.duration, day, start, lines))}
+              </b>
             </div>
           ))}
           <div className="row total">
             <strong>At the counter</strong>
-            <strong>{money(total)}</strong>
+            <strong>{start === null ? 'Select a time' : money(total)}</strong>
           </div>
           <small>
-            Members earn {Math.floor(total / 100) * 10} coins on full payment.
+            {start === null
+              ? 'Standard prices shown until you pick a time.'
+              : 'Members earn ' +
+                Math.floor(total / 100) * 10 +
+                ' coins on full payment.'}
             Credit reduces the eligible spend.
           </small>
           {staffMode && !edit && (

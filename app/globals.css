@@ -1666,7 +1666,7 @@ a.record:hover {
     gap: 7px;
   }
 }
-@media (max-width: 980px) {
+@media (max-width: 1060px) {
   :root {
     --header: 68px;
   }
@@ -2345,5 +2345,68 @@ a.record:hover {
         transparent calc(100% - 38vw)
       ),
       linear-gradient(90deg, #04061488, transparent 65%);
+  }
+}
+.tariffs {
+  margin: 28px 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.tariffs > * {
+  display: grid;
+  grid-template-columns: 2.8fr 1fr 1fr;
+  align-items: center;
+  padding: 16px clamp(10px, 2vw, 30px);
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.tariffs > div,
+.tariffs > a:hover {
+  background: #14172b;
+}
+.tariffs b {
+  text-align: right;
+}
+.tariffs b:first-of-type,
+.treat strong {
+  color: var(--c0);
+}
+.tariffs small,
+.menuList small,
+.timegrid small {
+  margin-top: 3px;
+}
+.timegrid small {
+  color: inherit;
+}
+.menuList .veg {
+  color: #65efba;
+}
+.treat {
+  display: block;
+  padding: 20px;
+  margin: 20px 0 34px;
+  background: linear-gradient(110deg, #112639, #251644);
+  border: 1px solid #495475;
+  border-radius: 12px;
+  line-height: 1.65;
+}
+.menuList .row {
+  align-items: flex-start;
+  gap: 15px;
+}
+.menuList summary {
+  font-size: 1.18rem;
+}
+#cafe .menuList details {
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+}
+@media (max-width: 650px) {
+  .tariffs > * {
+    font-size: 14px;
+    grid-template-columns: 1.9fr 1fr 1fr;
+    gap: 6px;
   }
 }

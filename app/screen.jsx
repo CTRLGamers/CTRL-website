@@ -56,7 +56,13 @@ import {
 import { Book, Receipt } from './booking'
 import { Account, Staff } from './members'
 const places = [
-  ['pc', 'Gaming PCs', '4 Pro PCs · 1 Amateur PC', 'pro', Monitor],
+  [
+    'pc',
+    'Gaming PCs',
+    '4 Pro PCs at 300Hz · 1 Standard PC at 100Hz',
+    'pro',
+    Monitor,
+  ],
   ['ps5', 'PlayStation 5', '4K HDR · DualSense · Couch co-op', 'ps', Gamepad2],
   ['race', 'Sim racing', '2 simulators · Triple-screen cockpits', 'sim', Flag],
   [
@@ -77,7 +83,7 @@ const places = [
   [
     'pool',
     'Pool table',
-    'Blue felt, a full rack and half an hour to settle the score.',
+    'Blue felt, a full rack and an hour to settle the score.',
     'pool',
     CircleDot,
   ],
@@ -121,7 +127,13 @@ function Header({ page }) {
     [hash, hashSet] = useState('')
   useEffect(() => {
     const update = () => {
-      const sections = ['stations', 'lounge', 'pricing', 'contact'].filter(
+      const sections = [
+        'stations',
+        'lounge',
+        'cafe',
+        'pricing',
+        'contact',
+      ].filter(
         (k) => document.getElementById(k)?.getBoundingClientRect().top <= 145,
       )
       hashSet(sections.pop() || '')
@@ -141,6 +153,7 @@ function Header({ page }) {
             ['', 'Home'],
             ['stations', 'Stations'],
             ['lounge', 'Lounge'],
+            ['cafe', 'Coco Café'],
             ['pricing', 'Pricing'],
             ['coins', 'CTRL Coins'],
             ['contact', 'Contact'],
@@ -278,21 +291,38 @@ function Gallery({ cfg, i, set }) {
   )
 }
 function MenuList({ cfg }) {
+  const sections = new Map()
+  for (const line of cfg.menu.split('\n').filter((s) => s.trim())) {
+    const [text, value] = line.split('|')
+    const pos = text.indexOf(' / ')
+    const heading = pos < 0 ? 'Café favourites' : text.slice(0, pos)
+    if (!sections.has(heading)) sections.set(heading, [])
+    sections.get(heading).push([pos < 0 ? text : text.slice(pos + 3), value])
+  }
   return (
     <div className="menuList">
-      {cfg.menu
-        .split('\n')
-        .filter((line) => line.trim())
-        .map((s, i) => {
-          const [name, v] = s.split('|')
-          return (
-            <div key={i} className="row">
-              <span>{name}</span>
-              <strong>{v && money(v)}</strong>
-            </div>
-          )
-        })}
-      {cfg.demo && <small>Sample menu and prices</small>}
+      <p className="veg">● 100% pure veg · Order at the counter</p>
+      <p className="treat">
+        Spend ₹799 on food and drinks and get a warm brownie with ice cream
+        free.
+      </p>
+      {[...sections].map(([heading, rows], i) => (
+        <details key={heading} open={i === 0}>
+          <summary>{heading}</summary>
+          {rows.map(([text, value], j) => {
+            const [name, ...info] = text.split(' · ')
+            return (
+              <div key={j} className="row">
+                <span>
+                  {name}
+                  {info.length > 0 && <small>{info.join(' · ')}</small>}
+                </span>
+                <strong>{money(value)}</strong>
+              </div>
+            )
+          })}
+        </details>
+      ))}
     </div>
   )
 }
@@ -442,10 +472,15 @@ function Home({ cfg }) {
                 </details>
                 <div className="row">
                   <strong>
-                    {money(rate(cfg, id, group(id)[3][0]))} /{' '}
+                    From{' '}
+                    {money(cfg.rates[(id === 'pro' ? 'am' : id) + 'Happy'])} /{' '}
                     {minutes(group(id)[3][0])}
                   </strong>
-                  <BookingLink plan={id} d={group(id)[3][0]} style="rim">
+                  <BookingLink
+                    plan={id === 'pro' ? 'am' : id}
+                    d={group(id)[3][0]}
+                    style="rim"
+                  >
                     Book
                   </BookingLink>
                 </div>
@@ -464,10 +499,11 @@ function Home({ cfg }) {
           <div>
             <h3>Pool table</h3>
             <p>
-              Play a frame between matches. {money(cfg.rates.pool)} per 30 min.
+              Play a frame between matches. From {money(cfg.rates.poolHappy)}{' '}
+              per hour.
             </p>
           </div>
-          <BookingLink plan="pool" d={30} style="rim">
+          <BookingLink plan="pool" d={60} style="rim">
             Book pool
           </BookingLink>
         </div>
@@ -494,14 +530,16 @@ function Home({ cfg }) {
               <h3>{name}</h3>
               <p>{desc}</p>
               {room === 5 ? (
-                <MenuList cfg={cfg} />
+                <a className="btn rim" href="/#cafe">
+                  View café menu
+                </a>
               ) : (
                 <div className="actions">
                   <BookingLink plan={g} d={group(g)[3][0]}>
                     Book {room === 3 ? 'a desk' : 'a chair'}
                   </BookingLink>
                   {room === 4 && (
-                    <BookingLink plan="foot" d={15} style="rim">
+                    <BookingLink plan="foot" d={20} style="rim">
                       Foot massager
                     </BookingLink>
                   )}
@@ -517,47 +555,90 @@ function Home({ cfg }) {
           </div>
         </div>
       </section>
+      <section className="wrap block" id="cafe">
+        <Title label="Food & drinks">
+          Coco <em>Café.</em>
+        </Title>
+        <MenuList cfg={cfg} />
+      </section>
       <section className="wrap block" id="pricing">
         <Title label="Session pricing">
           Pick your <em>pass.</em>
         </Title>
-        <p>PC packages per station. Pay when you arrive.</p>
+        <p>
+          Happy hours run Monday to Friday, 10 am–5 pm IST. Sessions must fit
+          inside that window. Standard rates apply at all other times, including
+          weekends.
+        </p>
+        <div className="tariffs">
+          <div>
+            <span>Gaming & recovery</span>
+            <b>Happy hours</b>
+            <b>Standard</b>
+          </div>
+          {groups
+            .filter(([id]) => id !== 'desk')
+            .flatMap(([id, name, , ds]) =>
+              (id === 'sim' ? ds : [ds[0]]).map((d) => (
+                <a key={id + d} href={'/book?plan=' + id + '&duration=' + d}>
+                  <span>
+                    {name}
+                    <small>{minutes(d)}</small>
+                  </span>
+                  <b>
+                    {money(
+                      cfg.rates[
+                        (id === 'sim' && d === 60 ? 'sim60' : id) + 'Happy'
+                      ],
+                    )}
+                  </b>
+                  <b>{money(rate(cfg, id, d))}</b>
+                </a>
+              )),
+            )}
+        </div>
+        <a className="treat" href="/book?plan=pro&duration=180&bundle=1">
+          <strong>Happy hour gamer bundle · {money(cfg.rates.bundle)} ↗</strong>
+          <br />3 hours on a 300Hz Pro PC with a free Classic Cold Coffee.
+          Weekdays only, 10 am–5 pm.
+        </a>
+        <h3>Co-working passes</h3>
+        <p>
+          10 am to midnight · Daily cap of 10 hours. High-speed Wi-Fi, ergonomic
+          seating, power backup and a quiet zone.
+        </p>
         <div className="cards">
           {[
-            ['Warm-up', 60, 'A quick game on your own.'],
-            ['Ranked', 180, 'Squad seating and an energy drink.'],
-            ['Endurance', 300, 'Squad seating and a snack combo.'],
-          ].map(([n, d, s], i) => (
+            [60, 'Drop-in hourly', 'One hour at a desk.'],
+            [
+              240,
+              'Happy Hour Sprint',
+              'Up to 4 hours, weekdays 10 am–5 pm. Includes a hot masala chai or Americano.',
+            ],
+            [
+              600,
+              'Full-Day Work Pass',
+              'Up to 10 hours with ₹200 in redeemable Coco Café credit.',
+            ],
+          ].map(([d, n, s]) => (
             <div
-              className={'panel pass ' + (i === 1 ? 'featured' : '')}
-              key={n}
+              className={'panel pass ' + (d === 240 ? 'featured' : '')}
+              key={d}
             >
               <h3>{n}</h3>
               <p>{s}</p>
-              <div className="price">
-                {money(cfg.rates['pro' + d])}
-                <small> / {minutes(d)}</small>
-              </div>
-              <BookingLink plan="pro" d={d} style={i === 1 ? 'primary' : 'rim'}>
-                Book {n}
+              <div className="price">{money(rate(cfg, 'desk', d))}</div>
+              <BookingLink plan="desk" d={d} style="rim">
+                Book a desk
               </BookingLink>
             </div>
           ))}
         </div>
-        <div className="pricegrid">
-          {groups.slice(1).map(([id, n, , d]) => (
-            <a
-              href={'/book?plan=' + id + '&duration=' + d[0]}
-              key={id}
-              className="row"
-            >
-              <span>{n}</span>
-              <strong>
-                {money(rate(cfg, id, d[0]))} <small>/ {minutes(d[0])}</small>
-              </strong>
-            </a>
-          ))}
-        </div>
+        <p>
+          Work &amp; Unwind · Add a 20-minute foot massage to a full-day booking
+          for {money(cfg.rates.unwind)} instead of the regular{' '}
+          {money(cfg.rates.foot)}.
+        </p>
         <details>
           <summary>How booking works</summary>
           <p>

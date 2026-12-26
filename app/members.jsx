@@ -697,7 +697,7 @@ function Editor({ data, cfg }) {
       <h3>Website content</h3>
       <label className="check">
         <input type="checkbox" name="demo" defaultChecked={cfg.demo} />
-        Label demo café menu and draft policies
+        Label draft policies
       </label>
       <div className="fields">
         {Object.keys(labels)
@@ -717,10 +717,15 @@ function Editor({ data, cfg }) {
       <h3>Station rates in rupees</h3>
       <div className="fields">
         {prices.map((k) => {
-          const g = group(k.replace(/[0-9]/g, ''))
+          const g = group(k.replace('Happy', '').replace(/[0-9]/g, ''))
           return (
             <label key={k}>
-              {g[1]} · {minutes(+k.replace(/[^0-9]/g, '') || g[3][0])}
+              {g
+                ? g[1] +
+                  ' · ' +
+                  minutes(parseInt(k.replace(/^\D+/, '')) || g[3][0]) +
+                  (k.endsWith('Happy') ? ' · Happy' : ' · Standard')
+                : k}
               <input
                 type="number"
                 min={1}
