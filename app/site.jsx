@@ -1,5 +1,5 @@
 import { runtime, localDemo } from '../lib/database.mjs'
-import { current, authReady, smsReady } from '../lib/auth.mjs'
+import { current, emailReady, smsReady } from '../lib/auth.mjs'
 import { bootstrap } from '../lib/service.mjs'
 import { remote } from '../lib/edge.mjs'
 import { photo, maps, defaultCfg } from '../lib/catalog.mjs'
@@ -22,10 +22,12 @@ const load = cache(async () => {
       : await bootstrap(env, await current(env))
     return { ...state, online: true }
   } catch (e) {
-    console.error('CTRL database unavailable', e.code || e.name)
+    if (e.status !== 401)
+      console.error('CTRL database unavailable', e.code || e.name)
     return {
       cfg: defaultCfg,
       online: false,
+      expired: e.status === 401,
       admin: false,
       owner: false,
       email: '',
@@ -39,7 +41,7 @@ export async function meta(page) {
     url = await origin()
   const title =
     {
-      launch: 'Opening day at CTRL | Sarjapura',
+      launch: 'Events at CTRL | Sarjapura',
       book: 'Book a session | CTRL Sarjapura',
       coins: 'CTRL Coins | Your profile',
       staff: 'CTRL Staff',
@@ -48,7 +50,7 @@ export async function meta(page) {
     }[page] || 'CTRL | Gaming Café & Co-working Space in Sarjapura, Bengaluru'
   const description =
     page === 'launch'
-      ? 'Join the opening offer and tournament lists for CTRL Sarjapura.'
+      ? 'Join the offer and tournament lists for CTRL Sarjapura.'
       : 'Book gaming PCs, PS5, sim racing and co-working at CTRL Sarjapura, Bengaluru.'
   return {
     title,
@@ -102,7 +104,7 @@ export default async function Site({ page }) {
           cfg,
           online,
           preview: localDemo(),
-          canSignIn: online && authReady(),
+          canSignIn: online && emailReady(),
           canText: online && smsReady(),
           ...account,
           ga: process.env.CTRL_GA || '',

@@ -12,6 +12,9 @@ import {
 } from 'lucide-react'
 import {
   group,
+  OPEN,
+  fullDay,
+  today,
   groups,
   rate,
   passName,
@@ -41,7 +44,9 @@ const mk = (key, d) => ({
   qty: 1,
 })
 export function Book({
-  cfg,
+  cfg: initialConfig,
+  bookingContact,
+  signed,
   email,
   phone,
   fullName,
@@ -51,6 +56,8 @@ export function Book({
 }) {
   const [lines, change] = useState(existing?.items || [mk('pro', 60)]),
     [day, setDay] = useState(existing?.day || ''),
+    [period, setPeriod] = useState(null),
+    [quote, setQuote] = useState({}),
     [times, setTimes] = useState(null),
     [start, select] = useState(null),
     [busy, button] = useState(false),
@@ -58,6 +65,9 @@ export function Book({
     [refresh, rerun] = useState(0),
     [initial, started] = useState(false),
     [lookup, failed] = useState('')
+  const cfg = quote.rates
+    ? { ...initialConfig, rates: quote.rates }
+    : initialConfig
   const edit = existing?.id,
     rev = existing?.rev
   const attempt = useRef(null)
@@ -68,7 +78,10 @@ export function Book({
         change([
           {
             ...mk(q.get('plan'), Number(q.get('duration'))),
-            bundle: q.has('bundle'),
+            bundle:
+              q.get('plan') === 'pro' &&
+              q.get('duration') === '180' &&
+              q.has('bundle'),
           },
         ])
     }
@@ -79,12 +92,17 @@ export function Book({
     let stale = false
     if (!day || !initial) return
     setTimes(null)
+    setPeriod(null)
     select(null)
     failed('')
     const read = async (init) => {
       try {
-        const { slots } = await api('slots', { items: lines, day, edit, rev })
+        const result = await api('slots', { items: lines, day, edit, rev })
+        const { slots } = result
         if (stale) return
+        setQuote(result)
+        if (init && existing && slots.includes(existing.start))
+          setPeriod(periodOf(existing.start))
         setTimes(slots)
         failed('')
         select((t) =>
@@ -113,10 +131,20 @@ export function Book({
   const update = (j, props) =>
     change(lines.map((l, i) => (i === j ? { ...l, ...props } : l)))
   const remaining = groups.filter((g) => !lines.some((l) => l.key === g[0]))
-  const total = lines.reduce(
-    (s, l) => s + rate(cfg, l.key, l.duration, day, start, lines) * l.qty,
-    0,
+  const periods = ['Morning', 'Afternoon', 'Evening']
+  const periodOf = (t) => (t < 720 ? 0 : t < 1020 ? 1 : 2)
+  const available = periods.map(
+    (_, i) => times?.filter((t) => periodOf(t) === i) || [],
   )
+  const visible = available[period]?.length
+    ? period
+    : available.findIndex((v) => v.length)
+  const total =
+    quote.prices?.[start] ??
+    lines.reduce(
+      (s, l) => s + rate(cfg, l.key, l.duration, day, start, lines) * l.qty,
+      0,
+    )
   async function submit(e) {
     const details = dataOf(e)
     err('')
@@ -132,6 +160,7 @@ export function Book({
         items: lines,
         start,
         price: total,
+        requireAccount: !!signed || staffMode,
         edit,
         rev,
       }
@@ -157,7 +186,7 @@ export function Book({
     } catch (e) {
       button(false)
       err(e.message)
-      if (/slot|time/.test(e.message)) rerun((n) => n + 1)
+      if (/slot|time|rates changed/i.test(e.message)) rerun((n) => n + 1)
     }
   }
   return (
@@ -213,13 +242,15 @@ export function Book({
                       >
                         {g[3].map((v) => (
                           <option key={v} value={v}>
-                            {passName(l.key, v)}
+                            {l.key === 'desk' && v === 600
+                              ? 'Full day'
+                              : l.key === 'desk' && v === 240
+                                ? 'Sprint'
+                                : minutes(v)}
                           </option>
                         ))}
                         {l.key === 'pro' && (
-                          <option value="bundle">
-                            {passName('pro', 180, true)}
-                          </option>
+                          <option value="bundle">Bundle · 3 hr</option>
                         )}
                       </select>
                     </label>
@@ -251,6 +282,11 @@ export function Book({
                       {g[2]} {g[2] === 1 ? 'unit' : 'units'} ·{' '}
                       {money(rate(cfg, l.key, l.duration, day, start, lines))}{' '}
                       each
+                      {(l.bundle || (l.key === 'desk' && l.duration > 60)) && (
+                        <small className="benefit">
+                          {passName(l.key, l.duration, l.bundle)}
+                        </small>
+                      )}
                     </small>
                     {lines.length > 1 && (
                       <button
@@ -267,6 +303,22 @@ export function Book({
                 </div>
               )
             })}
+            {fullDay(lines) && !lines.some((l) => l.key === 'foot') && (
+              <button
+                type="button"
+                className="text addfoot"
+                onClick={() => change([...lines, mk('foot', 20)])}
+              >
+                <Plus />
+                Add 20 min foot massage · {money(cfg.rates.unwind)}
+              </button>
+            )}
+            {lines.some((l) => l.key === 'desk') && (
+              <small>
+                Maximum 10 hours per day. Full-day café credit is valid on your
+                visit date after payment.
+              </small>
+            )}
             {remaining.length > 0 && (
               <button
                 type="button"
@@ -279,7 +331,7 @@ export function Book({
             )}
           </div>
           <section className="panel">
-            <h3>When are you playing?</h3>
+            <h3>Choose your time</h3>
             <label>
               Visit date
               <input
@@ -304,8 +356,9 @@ export function Book({
             <p className="hint">
               Happy hours apply to sessions entirely within Mon–Fri, 10 am–5 pm
               IST. The gamer bundle and Sprint are available only then. Select a
-              time for your exact total. Opening day starts at noon. All
-              sessions end by midnight.
+              time for your exact total.{' '}
+              {day === OPEN ? 'Opening day starts at noon. ' : ''}All sessions
+              end by midnight.
             </p>
             {lookup ? (
               <Notice error={lookup} />
@@ -314,31 +367,55 @@ export function Book({
             ) : times === null ? (
               <p>Checking availability…</p>
             ) : times.length ? (
-              <div className="timegrid">
-                {times.map((t) => (
-                  <button
-                    type="button"
-                    aria-pressed={start === t}
-                    key={t}
-                    onClick={() => {
-                      select(t)
-                      err('')
-                    }}
-                  >
-                    {clock(t)}
-                    <small>
-                      {money(
-                        lines.reduce(
-                          (sum, l) =>
-                            sum +
-                            l.qty * rate(cfg, l.key, l.duration, day, t, lines),
-                          0,
-                        ),
-                      )}
-                    </small>
-                  </button>
-                ))}
-              </div>
+              <>
+                <div className="periods" role="group" aria-label="Time of day">
+                  {periods.map((name, i) => (
+                    <button
+                      key={name}
+                      type="button"
+                      disabled={!available[i].length}
+                      aria-pressed={visible === i}
+                      onClick={() => {
+                        setPeriod(i)
+                        if (i !== visible) select(null)
+                      }}
+                    >
+                      {name}
+                      <small>
+                        {available[i].length || 'No'}{' '}
+                        {available[i].length === 1 ? 'slot' : 'slots'}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+                <div className="timegrid">
+                  {available[visible].map((t) => (
+                    <button
+                      type="button"
+                      aria-pressed={start === t}
+                      key={t}
+                      onClick={() => {
+                        select(t)
+                        err('')
+                      }}
+                    >
+                      {clock(t)}
+                      <small>
+                        {money(
+                          quote.prices?.[t] ??
+                            lines.reduce(
+                              (sum, l) =>
+                                sum +
+                                l.qty *
+                                  rate(cfg, l.key, l.duration, day, t, lines),
+                              0,
+                            ),
+                        )}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              </>
             ) : (
               <p>
                 No slots available for this combination. Try another date or
@@ -373,7 +450,7 @@ export function Book({
               ? 'Standard prices shown until you pick a time.'
               : 'Members earn ' +
                 Math.floor(total / 100) * 10 +
-                ' coins on full payment.'}
+                ' coins on full payment.'}{' '}
             Credit reduces the eligible spend.
           </small>
           {staffMode && !edit && (
@@ -386,7 +463,11 @@ export function Book({
             </label>
           )}
           <ContactFields
-            person={existing || (staffMode ? {} : { email, phone, fullName })}
+            person={
+              existing ||
+              (staffMode ? {} : bookingContact || { email, phone, fullName })
+            }
+            profile={!staffMode && !!bookingContact}
           />
           <Consent />
           <Notice error={error} />
@@ -422,9 +503,13 @@ export function Receipt() {
     [error, err] = useState(''),
     [msg, copy] = useState('Copy ID')
   useEffect(() => {
-    api('receipt', { id: location.hash.slice(1) })
-      .then(set)
-      .catch((e) => err(e.message))
+    const load = () =>
+      api('receipt', { id: location.hash.slice(1) })
+        .then(set)
+        .catch((e) => err(e.message))
+    load()
+    window.addEventListener('focus', load)
+    return () => window.removeEventListener('focus', load)
   }, [])
   return (
     <div className="wrap inside narrow">
@@ -477,6 +562,17 @@ export function Receipt() {
             <b>{money(r.paid ?? r.price)}</b>
           </div>{' '}
           {!!r.credit && <p>{money(r.credit)} paid with CTRL Coins</p>}
+          {fullDay(r.items) && r.status !== 'Cancelled' && (
+            <Notice>
+              {r.day < today()
+                ? 'Café credit expired at midnight on the visit date.'
+                : r.status === 'Confirmed'
+                  ? 'Show this booking ID at Coco Café after paying for your pass. ₹200 credit is valid on your visit date.'
+                  : 'Coco Café credit remaining · ' +
+                    money(r.passRemaining) +
+                    ' · Valid until midnight IST.'}
+            </Notice>
+          )}
           <p>{address}</p>
           <p>
             {r.status === 'Confirmed' && wasEmailed(r.id)

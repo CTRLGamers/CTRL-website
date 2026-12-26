@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { Logout } from './login'
 import {
   Menu,
   X,
@@ -42,6 +43,8 @@ import {
 } from './common'
 import {
   noon,
+  OPEN,
+  today,
   help,
   address,
   maps,
@@ -95,6 +98,13 @@ const places = [
     CircleDot,
   ],
 ]
+function useAfterOpening() {
+  const [opened, update] = useState(false)
+  useEffect(() => {
+    update(today() > OPEN)
+  }, [])
+  return opened
+}
 const tagline = 'Opening Friday, 1 January 2027, 12 noon'
 function Strip() {
   const [seconds, set] = useState(null)
@@ -118,7 +128,7 @@ function Strip() {
           {pad((seconds / 60) % 60)}m {pad(seconds % 60)}s
         </strong>
       )}
-      <b>Launch events</b>
+      <b>Events</b>
     </a>
   )
 }
@@ -171,7 +181,7 @@ function Header({ page }) {
             </a>
           ))}
           <a className="mobileonly" href="/launch">
-            Launch events
+            Events
           </a>
         </nav>
         <div className="tools">
@@ -198,6 +208,7 @@ function Header({ page }) {
   )
 }
 function Footer({ page, admin }) {
+  const opened = useAfterOpening()
   return (
     <>
       <footer id="contact">
@@ -206,7 +217,7 @@ function Footer({ page, admin }) {
             <img className="footlogo" src="/media/ctrl.svg" alt="CTRL" />
             <p>Gamers & Creators Lounge</p>
             <p>Open daily from 10 am to midnight.</p>
-            <p>Opening day starts at noon.</p>
+            {!opened && <p>Opening day starts at noon.</p>}
           </div>
           <div>
             <h3>Find us</h3>
@@ -233,7 +244,7 @@ function Footer({ page, admin }) {
         </div>
         <div className="wrap footrow">
           <small>© CTRL Sarjapura</small>
-          <a href="/launch">Launch events</a>
+          <a href="/launch">Events</a>
           <a href="/policies">Terms & privacy</a>
           <a href="/policies#optout">Opt out</a>
           <a href="/staff">Staff {admin ? 'dashboard' : 'sign-in'}</a>
@@ -682,7 +693,7 @@ function Home({ cfg }) {
     </>
   )
 }
-function Event({ event, cfg, person }) {
+function Event({ event, cfg, person, opened }) {
   const [done, ok] = useState(false),
     [busy, set] = useState(false),
     [error, err] = useState('')
@@ -704,7 +715,11 @@ function Event({ event, cfg, person }) {
     <div className="panel">
       <h3>
         {event === 'Offer' ? <Gift /> : <Trophy />}
-        {event === 'Offer' ? 'Opening offer' : 'Tournament'}
+        {event === 'Offer'
+          ? opened
+            ? 'Offers'
+            : 'Opening offer'
+          : 'Tournament'}
       </h3>
       <p className="flow">{event === 'Offer' ? cfg.offer : cfg.tournament}</p>
       {done ? (
@@ -730,14 +745,23 @@ function Event({ event, cfg, person }) {
   )
 }
 function Launch(props) {
+  const opened = useAfterOpening()
   const [url, set] = useState('')
   useEffect(() => set(window.location.origin + '/launch'), [])
   return (
     <div className="wrap inside">
       <Title label="Sarjapura, Bengaluru">
-        Opening <em>day.</em>
+        {opened ? (
+          <>
+            Lounge <em>events.</em>
+          </>
+        ) : (
+          <>
+            Opening <em>day.</em>
+          </>
+        )}
       </Title>
-      <h3>{tagline}</h3>
+      <h3>{opened ? 'Open daily, 10 am to midnight' : tagline}</h3>
       <div className="actions">
         <Directions />
         <a
@@ -755,14 +779,22 @@ function Launch(props) {
       </div>
       <div className="two">
         {['Offer', 'Tournament'].map((event) => (
-          <Event key={event} event={event} cfg={props.cfg} person={props} />
+          <Event
+            key={event}
+            event={event}
+            cfg={props.cfg}
+            person={props.bookingContact || props}
+            opened={opened}
+          />
         ))}
       </div>
-      <h3>Opening FAQs</h3>
+      <h3>Frequently asked questions</h3>
       {[
         [
           'When can I play?',
-          'Sessions start at noon on 1 January 2027. Regular hours are 10 am to midnight every day. All times are in Bengaluru.',
+          opened
+            ? 'You can book daily between 10 am and midnight IST.'
+            : 'Sessions start at noon on 1 January 2027. Regular hours are 10 am to midnight every day. All times are in Bengaluru.',
         ],
         [
           'Does signing up reserve a station?',
@@ -790,7 +822,9 @@ function Policies({ cfg, ga, pixel }) {
       <Title label="Before you visit">
         Lounge <em>policies.</em>
       </Title>
-      {cfg.demo && <small>Draft for owner review</small>}
+      {cfg.demo && (
+        <small>Check the latest terms with the lounge before your visit.</small>
+      )}
       <h3>Booking terms</h3>
       <p>
         Choose your stations and start time. Your booking is reserved when a
@@ -881,8 +915,16 @@ export default function Screen(props) {
     <>
       {!props.online && (
         <div className="offline" role="status">
-          Booking services are temporarily unavailable.{' '}
-          <a href={help()}>Contact the lounge</a>
+          {props.expired ? (
+            <>
+              Your session has expired. Sign out to continue. <Logout />
+            </>
+          ) : (
+            <>
+              Booking services are temporarily unavailable.{' '}
+              <a href={help()}>Contact the lounge</a>
+            </>
+          )}
         </div>
       )}
       {!page && <Strip />}

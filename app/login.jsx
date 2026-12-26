@@ -24,15 +24,17 @@ export function Logout() {
     </>
   )
 }
-export function Login({ canText, canSignIn, page, link, contact }) {
-  const [method, methodSet] = useState(link || 'email'),
+export function Login({ canText, canSignIn, page, link, contact, preview }) {
+  const [method, methodSet] = useState(
+      link || (page !== 'staff' && !canSignIn && canText ? 'phone' : 'email'),
+    ),
     [target, set] = useState(contact || ''),
     [sent, stage] = useState(false),
     [busy, wait] = useState(false),
     [err, error] = useState(''),
     [remaining, count] = useState(0)
   const mobile = method === 'phone',
-    unavailable = !canSignIn || (mobile && !canText)
+    unavailable = mobile ? !canText : !canSignIn
   useEffect(() => {
     if (remaining > 0) {
       const t = setTimeout(() => count((n) => n - 1), 1000)
@@ -40,6 +42,7 @@ export function Login({ canText, canSignIn, page, link, contact }) {
     }
   }, [remaining])
   async function run(code) {
+    if (busy || unavailable) return
     wait(true)
     error('')
     try {
@@ -110,6 +113,7 @@ export function Login({ canText, canSignIn, page, link, contact }) {
             {mobile ? 'Indian mobile number' : 'Email address'}
             <input
               required
+              disabled={unavailable}
               type={mobile ? 'tel' : 'email'}
               placeholder={mobile ? '+91 98765 43210' : 'you@example.com'}
               autoComplete={mobile ? 'tel' : 'email'}
@@ -120,10 +124,12 @@ export function Login({ canText, canSignIn, page, link, contact }) {
             />
           </label>
           <small>
-            {!canSignIn
+            {preview
               ? 'Sign-in is unavailable in this preview.'
               : unavailable
-                ? 'SMS codes are coming soon. Use email to sign in.'
+                ? mobile
+                  ? 'Mobile codes are not available yet.'
+                  : 'Email codes are not available yet.'
                 : link
                   ? 'Verify this contact to use both sign-in methods with the same balance.'
                   : 'We’ll send a one-time code to verify it’s you.'}
@@ -170,6 +176,11 @@ export function Login({ canText, canSignIn, page, link, contact }) {
             )}
           </div>
         </>
+      )}
+      {unavailable && !link && page !== 'staff' && (
+        <a className="text" href="/book">
+          Continue as a guest →
+        </a>
       )}
       <Notice error={err} />
       <button className="btn primary" disabled={busy || unavailable}>

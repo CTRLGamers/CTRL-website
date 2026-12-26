@@ -9,7 +9,13 @@ import {
 import { remote } from '../../../lib/edge.mjs'
 import { must, isOwner } from '../../../lib/core.mjs'
 import { runtime } from '../../../lib/database.mjs'
-import { current, authenticate, provider } from '../../../lib/auth.mjs'
+import {
+  current,
+  authenticate,
+  provider,
+  smsReady,
+  emailReady,
+} from '../../../lib/auth.mjs'
 import { photos } from '../../../lib/catalog.mjs'
 import sharp from 'sharp'
 
@@ -87,6 +93,16 @@ export async function POST(req) {
       )
     }
     must(b.action !== 'linkLogin', 'Use the profile page to link accounts.')
+    if (b.action === 'bootstrap') {
+      const info = env.remote
+        ? await remote(b)
+        : await execute(env, await current(env), b, ip)
+      return json({
+        ...info,
+        emailEnabled: emailReady(),
+        smsEnabled: smsReady(),
+      })
+    }
     if (env.remote) {
       if (['book', 'signup', 'optout'].includes(b.action)) throttle(ip, 'write')
       return json(await remote(b))

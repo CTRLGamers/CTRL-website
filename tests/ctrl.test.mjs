@@ -423,3 +423,167 @@ test('happy cutoffs, weekend, bundle, chair, desk and unwind', async () => {
     0,
   )
 })
+
+const dayPass = {
+  ...b,
+  items: [{ key: 'desk', qty: 1, duration: 600 }],
+  price: 449,
+}
+const complete = (owner, id, paid) =>
+  owner('status', { id, rev: 1, status: 'Completed', paid })
+async function setVisit(db, id, day = today()) {
+  await db.query('update ctrl.bookings set day=$1,start=0 where id=$2', [
+    day,
+    id,
+  ])
+}
+test('guest full-day pass uses a shared ₹200 balance with stale-checkout protection', async () => {
+  const { db, owner, anon, fan } = await setup()
+  const { id: passId } = await anon('book', dayPass)
+  const check = () => owner('pass', { passId })
+  await assert.rejects(anon('pass', { passId }), /Staff/)
+  await assert.rejects(fan('pass', { passId }), /Staff/)
+  await setVisit(db, passId)
+  await assert.rejects(check(), /payment/)
+  await complete(owner, passId, 449)
+  assert.deepEqual(await check(), { name: p.name, id: passId, remaining: 200 })
+  const bill = { passId, receipt: 'A12', price: 89, paid: 0 }
+  await assert.rejects(owner('cafe', { ...bill, paid: 89 }))
+  assert.equal((await check()).remaining, 200)
+  assert.equal((await owner('cafe', bill)).passCredit, 89)
+  await assert.rejects(owner('cafe', bill))
+  const receipt = await anon('receipt', { id: passId })
+  assert.equal(receipt.passRemaining, 111)
+  assert.equal(receipt.name, undefined)
+  const attempts = await Promise.allSettled(
+    ['A13', 'A14'].map((receipt) =>
+      owner('cafe', { passId, receipt, price: 180, paid: 69 }),
+    ),
+  )
+  assert.equal(attempts.filter((v) => v.status === 'fulfilled').length, 1)
+  await assert.rejects(check(), /already been used/)
+  const report = (await owner('board')).payments
+  assert.equal(
+    report.reduce((t, r) => t + r.pass_credit, 0),
+    200,
+  )
+  assert.equal(report.filter((r) => r.pass_id === passId).length, 2)
+  assert.equal(report.length, 3)
+})
+test('pass credit respects the date, proof of payment, member identity and net coin earnings', async () => {
+  const { db, owner, fan, anon, env } = await setup()
+  await fan('profile', { ...p, age: 23, category: 'Student', games: 'Dota' })
+  const info = await bootstrap(env, { userId: 'member', email: p.email })
+  assert.equal(info.bookingContact.phone, '+91' + p.phone)
+  assert.equal((await bootstrap(env, null)).bookingContact, undefined)
+  await assert.rejects(
+    fan('book', { ...dayPass, phone: '9999922333' }),
+    /registered/,
+  )
+  const { id: passId } = await fan('book', dayPass)
+  await setVisit(db, passId, '2020-01-01')
+  await complete(owner, passId, 449)
+  await assert.rejects(owner('pass', { passId }), /visit date/)
+  await setVisit(db, passId)
+  const { id } = await anon('book', b)
+  await assert.rejects(owner('pass', { passId: id }), /full-day/)
+  const other = { userId: 'other', email: 'someone@example.org' }
+  await action(env, other, {
+    action: 'profile',
+    ...p,
+    phone: '8888899999',
+    age: 22,
+    category: 'Student',
+    games: 'Dota',
+  })
+  await assert.rejects(
+    owner('cafe', {
+      passId,
+      receipt: 'X1',
+      price: 300,
+      paid: 100,
+      phone: '8888899999',
+    }),
+    /pass holder/,
+  )
+  const claim = await fan('claim', { category: 'Café', credit: 4 })
+  const bill = {
+    passId,
+    price: 303,
+    paid: 99,
+    phone: p.phone,
+    receipt: 'Q1',
+    claim: claim.id,
+  }
+  await assert.rejects(
+    owner('cafe', { ...bill, price: 201, paid: 0 }),
+    /exceeds/,
+  )
+  const paid = await owner('cafe', bill)
+  assert.equal(paid.credit, 204)
+  assert.equal(paid.bonus, 0)
+  assert.equal((await fan('account')).balance, 0)
+})
+test('desk cap includes linked reservations but ignores cancellations and the edited order itself', async () => {
+  const { anon, owner } = await setup()
+  const { id } = await anon('book', dayPass)
+  const hour = {
+    ...dayPass,
+    items: [{ key: 'desk', qty: 1, duration: 60 }],
+    start: 1320,
+    price: 99,
+  }
+  await assert.rejects(anon('book', hour), /10 hours/)
+  await owner('book', { ...dayPass, edit: id, rev: 1 })
+  await owner('status', { id, rev: 2, status: 'Cancelled' })
+  await anon('book', hour)
+  await assert.rejects(
+    owner('book', { ...dayPass, source: 'Phone' }),
+    /10 hours/,
+  )
+})
+test('server quotes weekday prices including a session that runs past 5pm', async () => {
+  const { anon } = await setup()
+  let day = when
+  while (new Date(day).getUTCDay() !== 1)
+    day = ist(Date.parse(day) + 86400000).slice(0, 10)
+  const result = await anon('slots', { day, items: [ps] })
+  assert.equal(result.prices[960], 149)
+  assert.equal(result.prices[975], 199)
+  assert.equal(result.slots.length, Object.keys(result.prices).length)
+})
+test('optional repeat-visit reward only once per later paid day, never on split or café bills', async () => {
+  const { env, owner, fan, db } = await setup()
+  const { cfg } = await settings(env)
+  assert.equal(cfg.repeatVisit, 0)
+  await owner('content', {
+    cfg: { ...cfg, repeatVisit: 25 },
+    staff: '',
+    alerts: env.CTRL_OWNER,
+  })
+  await fan('profile', { ...p, age: 23, category: 'Student', games: 'Dota' })
+  for (const [i, day] of ['2020-02-05', '2020-02-06', '2020-02-06'].entries()) {
+    const { id } = await fan('book', { ...b, start: b.start + 60 * i })
+    await setVisit(db, id, day)
+    const sale = await complete(owner, id, b.price)
+    assert.equal(sale.bonus, i === 1 ? 35 : 10)
+  }
+  assert.equal((await fan('account')).balance, 55)
+})
+test('expired sessions cannot silently submit a guest booking in place of a member', async () => {
+  const { anon, owner } = await setup()
+  await assert.rejects(anon('book', { ...b, requireAccount: true }), /expired/)
+  assert.equal((await owner('board')).bookings.length, 0)
+})
+test('new pass ledger is private and the local migrations can be replayed', async () => {
+  const { db } = await setup()
+  await db.exec(await migration())
+  const table = await db.query(
+    "select relrowsecurity as enabled from pg_class where oid='ctrl.pass_redemptions'::regclass",
+  )
+  assert.equal(table.rows[0].enabled, true)
+  const versions = await db.query(
+    'select count(*)::int as n from ctrl.schema_versions',
+  )
+  assert.equal(versions.rows[0].n, 2)
+})

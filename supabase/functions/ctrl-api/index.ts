@@ -80,6 +80,15 @@ async function upload(req: Request, slot: string, user: unknown) {
 
 Deno.serve(async (req: Request) => {
   try {
+    // Liveness must include a working database connection and the current schema.
+    if (req.method === 'GET' && new URL(req.url).pathname.endsWith('/health')) {
+      const ready = await DB.transaction((db) =>
+        db.one(
+          "select 1 as ok from schema_versions where id='002_pass_credit'",
+        ),
+      )
+      return json({ ready: !!ready }, ready ? 200 : 503)
+    }
     must(req.method === 'POST', 'Use POST.', 405)
     // Public operations may omit identity. No caller-supplied roles, email
     // addresses or metadata are used for staff access or wallet ownership.

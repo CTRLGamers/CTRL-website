@@ -389,6 +389,12 @@ export function Account(props) {
         Earn 10 coins per ₹100 paid. Use 10 coins for ₹1 off at CTRL or Coco
         Café.
       </p>
+      {cfg.repeatVisit > 0 && (
+        <p>
+          Earn {cfg.repeatVisit} extra coins on your first paid session of each
+          return day.
+        </p>
+      )}
       {!props.signed ? (
         <div className="two">
           <Login {...props} />
@@ -645,6 +651,8 @@ const labels = {
   age: 'Age rules',
   feedback: 'Bonus per approved feedback (0 disables bonus)',
   social: 'Bonus per approved social task (0 disables bonus)',
+  repeatVisit:
+    'Return visit bonus, once per paid session day after the first (0 disables bonus)',
 }
 function Editor({ data, cfg }) {
   const [notice, set] = useState(''),
@@ -697,7 +705,7 @@ function Editor({ data, cfg }) {
       <h3>Website content</h3>
       <label className="check">
         <input type="checkbox" name="demo" defaultChecked={cfg.demo} />
-        Label draft policies
+        Policies pending owner review
       </label>
       <div className="fields">
         {Object.keys(labels)

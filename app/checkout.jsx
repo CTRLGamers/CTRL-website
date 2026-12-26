@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { money, earn, today } from '../lib/catalog.mjs'
+import { money, earn, today, fullDay } from '../lib/catalog.mjs'
 import { Dialog, Notice, api } from './common'
 export function Checkout({ booking, data, close, done }) {
   const cafe = !booking.id
   const [amount, setAmount] = useState(''),
     [phone, setPhone] = useState(''),
     [receipt, setReceipt] = useState(''),
+    [passId, enterPass] = useState(''),
+    [pass, setPass] = useState(null),
     [code, setCode] = useState(''),
     [error, err] = useState(''),
     [busy, wait] = useState(false)
@@ -25,10 +27,25 @@ export function Checkout({ booking, data, close, done }) {
       c.id === code.trim().toUpperCase() &&
       c.category === (cafe ? 'Café' : 'Gaming'),
   )
-  const credit = claim ? -claim.value / 10 : 0,
+  const coins = claim ? -claim.value / 10 : 0,
+    passCredit = pass ? Math.min(pass.remaining, Math.max(0, price)) : 0,
+    credit = coins + passCredit,
     paid = price - credit
+  async function checkPass() {
+    wait(true)
+    err('')
+    setPass(null)
+    try {
+      setPass(await api('pass', { passId: passId.trim() }))
+    } catch (e) {
+      err(e.message)
+    } finally {
+      wait(false)
+    }
+  }
   async function commit(e) {
     e.preventDefault()
+    if (busy || (passId.trim() && !pass) || paid < 0 || price <= 0) return
     wait(true)
     err('')
     try {
@@ -40,6 +57,7 @@ export function Checkout({ booking, data, close, done }) {
         phone,
         receipt,
         claim: code.trim(),
+        passId: pass?.id,
         paid,
       })
       done(
@@ -48,9 +66,13 @@ export function Checkout({ booking, data, close, done }) {
           money(sale.paid) +
           ' · ' +
           sale.bonus +
-          ' coins earned',
+          ' coins earned' +
+          (sale.passCredit
+            ? ' · ' + money(sale.passCredit) + ' pass credit used'
+            : ''),
       )
     } catch (e) {
+      if (pass) setPass(null)
       err(e.message)
     } finally {
       wait(false)
@@ -91,11 +113,61 @@ export function Checkout({ booking, data, close, done }) {
                 onChange={(e) => setPhone(e.target.value)}
               />
             </label>
+            <label>
+              Full-day booking ID (optional)
+              <input
+                autoComplete="off"
+                placeholder="CTRL-…"
+                maxLength={32}
+                value={passId}
+                disabled={busy}
+                onChange={(e) => {
+                  enterPass(e.target.value)
+                  setPass(null)
+                  err('')
+                }}
+              />
+            </label>
+            {passId.trim() && (
+              <button
+                type="button"
+                className="text"
+                disabled={busy}
+                onClick={checkPass}
+              >
+                {pass ? 'Refresh pass' : 'Check pass'}
+              </button>
+            )}
+            {pass && (
+              <Notice>
+                {pass.name} · {money(pass.remaining)} remaining. Verify the pass
+                holder before applying credit.
+              </Notice>
+            )}
+            {price >= 799 && (
+              <Notice>Include a free warm brownie with ice cream.</Notice>
+            )}
           </>
         ) : (
-          <p>
-            {booking.id} · {booking.name}
-          </p>
+          <>
+            <p>
+              {booking.id} · {booking.name}
+            </p>
+            {fullDay(booking.items) && (
+              <Notice>
+                Payment activates ₹200 at Coco Café for today’s visit. Ask the
+                guest to show this booking ID.
+              </Notice>
+            )}
+            {booking.items.some((i) => i.bundle) && (
+              <Notice>
+                Include a Classic Cold Coffee with each gamer bundle.
+              </Notice>
+            )}
+            {booking.items.some(
+              (i) => i.key === 'desk' && i.duration === 240,
+            ) && <Notice>Offer one hot Masala Chai or Americano.</Notice>}
+          </>
         )}
         {member ? (
           <>
@@ -119,23 +191,35 @@ export function Checkout({ booking, data, close, done }) {
           {money(price)}
         </div>
         <div className="row">
-          <span>CTRL credit</span>− {money(credit)}
+          <span>CTRL Coins credit</span>− {money(coins)}
         </div>
+        {pass && (
+          <div className="row">
+            <span>Full-day credit</span>− {money(passCredit)}
+          </div>
+        )}
+        {pass && (
+          <small>
+            Pass balance after payment · {money(pass.remaining - passCredit)}
+          </small>
+        )}
         <div className="row total">
           <b>Collect</b>
-          <b>{money(paid)}</b>
+          <b>{paid < 0 ? 'Check credits' : money(paid)}</b>
         </div>
         {member && (
-          <small>{earn(Math.max(0, paid))} coins on this payment</small>
+          <small>{earn(Math.max(0, paid))} base coins on this payment</small>
         )}
         <Notice
           error={
             error ||
-            (code && !claim
-              ? 'No matching request for this member and purchase.'
-              : credit > price
-                ? 'Credit exceeds this bill.'
-                : '')
+            (phone && !member
+              ? 'Check the member phone or leave it blank for guest payment.'
+              : code && !claim
+                ? 'No matching request for this member and purchase.'
+                : credit > price
+                  ? 'Credit exceeds this bill.'
+                  : '')
           }
         />
         <button
@@ -144,6 +228,7 @@ export function Checkout({ booking, data, close, done }) {
             busy ||
             price <= 0 ||
             credit > price ||
+            !!(passId.trim() && !pass) ||
             !!(code && !claim) ||
             !!(cafe && phone && !member)
           }
@@ -170,7 +255,8 @@ export function Reports({ data, date, filter }) {
       <div className="totals">
         {[
           ['Collected', money(sum('paid'))],
-          ['Credits used', money(sum('credit'))],
+          ['Pass credit', money(sum('pass_credit'))],
+          ['CTRL Coins credit', money(sum('credit') - sum('pass_credit'))],
           ['Coins awarded', sum('bonus')],
           ['Bills', data.payments.length],
         ].map(([k, v]) => (
@@ -188,6 +274,11 @@ export function Reports({ data, date, filter }) {
           <p>
             {money(p.paid)} paid · {money(p.credit)} credit · {p.bonus} coins
             earned
+            {p.pass_id && (
+              <small>
+                {money(p.pass_credit)} from pass {p.pass_id}
+              </small>
+            )}
           </p>
         </div>
       ))}
