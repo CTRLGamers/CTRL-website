@@ -256,7 +256,7 @@ test('concurrent café and gaming reward requests cannot overcommit a balance', 
 })
 
 import { earn } from '../lib/catalog.mjs'
-import { verified, identify, linkLogin } from '../lib/accounts.mjs'
+import { verified, loginEmail } from '../lib/accounts.mjs'
 import { bootstrap, execute, failure } from '../lib/service.mjs'
 
 test('credit applies only once, rewards use complete hundreds actually paid per bill', async () => {
@@ -293,59 +293,69 @@ test('credit applies only once, rewards use complete hundreds actually paid per 
   assert.equal((await owner('board')).payments.length, 2)
 })
 
-test('verified email owner only, shared wallet with another verified login never confers staff rights', async () => {
+test('only email requests are accepted for sending and verifying codes', () => {
+  for (const action of ['send', 'verify']) {
+    const email = { action, method: 'email', contact: '  USER@EXAMPLE.ORG  ' }
+    assert.equal(loginEmail(email), p.email)
+    for (const change of [
+      { method: 'phone', contact: p.phone },
+      { method: 'sms', contact: p.phone },
+      { method: undefined },
+      { contact: p.phone },
+      { link: true },
+    ])
+      assert.throws(() => loginEmail({ ...email, ...change }), { status: 400 })
+  }
+})
+
+test('only confirmed emails identify members and staff', async () => {
   const { env } = await setup()
-  assert.throws(() =>
-    verified({
-      id: 'mock',
-      email: env.CTRL_OWNER,
-      user_metadata: { email_verified: true },
-    }),
-  )
-  const primary = verified({
-    id: 'primary',
-    email: env.CTRL_OWNER,
-    email_confirmed_at: '2026-12-25',
-  })
-  const secondary = {
+  const phone = {
     id: 'mobile',
     phone: p.phone,
     phone_confirmed_at: '2026-12-25',
-    email: env.CTRL_OWNER,
   }
+  assert.throws(() => verified(phone), { status: 401 })
+  assert.throws(
+    () =>
+      verified({
+        ...phone,
+        email: env.CTRL_OWNER,
+        user_metadata: { email_verified: true },
+      }),
+    { status: 401 },
+  )
+  const primary = verified({
+    id: 'primary',
+    email: env.CTRL_OWNER.toUpperCase(),
+    email_confirmed_at: '2026-12-25',
+  })
   const flags = await bootstrap(env, primary)
   assert.ok(flags.owner && flags.admin)
-  await action(env, primary, {
+  const member = verified({
+    ...phone,
+    email: p.email,
+    email_confirmed_at: '2026-12-25',
+  })
+  assert.deepEqual(member, { userId: phone.id, email: p.email })
+  await action(env, member, {
     action: 'profile',
     ...p,
+    email: env.CTRL_OWNER,
     age: 21,
     games: 'Dota',
     category: 'Student',
   })
-  await assert.rejects(
-    linkLogin(env.DB, primary, { ...secondary, phone: '8888888888' }),
-  )
-  await assert.rejects(
-    linkLogin(env.DB, primary, { ...secondary, phone_confirmed_at: null }),
-  )
-  await linkLogin(env.DB, primary, secondary)
-  const alt = await identify(env.DB, secondary)
-  assert.equal(alt.userId, primary.userId)
-  assert.equal(alt.email, '')
-  assert.equal(
-    (await action(env, alt, { action: 'account' })).member.name,
-    p.name,
-  )
-  await assert.rejects(action(env, alt, { action: 'board' }))
-  const flags2 = await bootstrap(env, alt)
-  assert.ok(flags2.signed && !flags2.admin && !flags2.owner)
-  await assert.rejects(
-    linkLogin(env.DB, alt, {
-      id: 'rogue',
-      email: p.email,
-      email_confirmed_at: '2026-12-25',
-    }),
-  )
+  const account = await action(env, member, { action: 'account' })
+  assert.equal(account.member.email, p.email)
+  assert.equal(account.member.phone, '+91' + p.phone)
+  assert.equal(account.linked, undefined)
+  await assert.rejects(action(env, member, { action: 'board' }), {
+    status: 403,
+  })
+  const oldLink = { action: 'linkLogin' }
+  await assert.rejects(execute(env, member, oldLink, 'test'), { status: 403 })
+  await assert.rejects(execute(env, primary, oldLink, 'test'), { status: 404 })
 })
 
 test('gateway exposes public setup, normalises errors and throttles duplicate writes', async () => {

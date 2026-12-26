@@ -1,5 +1,5 @@
 import { runtime, localDemo } from '../lib/database.mjs'
-import { current, emailReady, smsReady } from '../lib/auth.mjs'
+import { current, emailReady } from '../lib/auth.mjs'
 import { bootstrap } from '../lib/service.mjs'
 import { remote } from '../lib/edge.mjs'
 import { photo, maps, defaultCfg } from '../lib/catalog.mjs'
@@ -19,7 +19,7 @@ const load = cache(async () => {
     const env = await runtime()
     const state = env.remote
       ? await remote({ action: 'bootstrap' })
-      : await bootstrap(env, await current(env))
+      : await bootstrap(env, await current())
     return { ...state, online: true }
   } catch (e) {
     if (e.status !== 401)
@@ -31,7 +31,6 @@ const load = cache(async () => {
       admin: false,
       owner: false,
       email: '',
-      phone: '',
       signed: false,
     }
   }
@@ -105,7 +104,6 @@ export default async function Site({ page }) {
           online,
           preview: localDemo(),
           canSignIn: online && emailReady(),
-          canText: online && smsReady(),
           ...account,
           ga: process.env.CTRL_GA || '',
           pixel: process.env.CTRL_PIXEL || '',

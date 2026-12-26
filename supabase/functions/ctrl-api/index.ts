@@ -1,15 +1,9 @@
 import postgres from 'npm:postgres@3.4.11'
 import { pgDatabase } from '../../../lib/adapter.mjs'
-import { identify, linkLogin } from '../../../lib/accounts.mjs'
+import { verified } from '../../../lib/accounts.mjs'
 import { must, isOwner } from '../../../lib/core.mjs'
 import { photos } from '../../../lib/catalog.mjs'
-import {
-  execute,
-  json,
-  failure,
-  saveImage,
-  limit,
-} from '../../../lib/service.mjs'
+import { execute, json, failure, saveImage } from '../../../lib/service.mjs'
 
 const get = (k: string) => Deno.env.get(k)
 const base = get('SUPABASE_URL')!
@@ -93,7 +87,7 @@ Deno.serve(async (req: Request) => {
     // Public operations may omit identity. No caller-supplied roles, email
     // addresses or metadata are used for staff access or wallet ownership.
     const token = req.headers.get('x-ctrl-access')
-    const user = token ? await identify(DB, await userOf(token)) : null
+    const user = token ? verified(await userOf(token)) : null
     const slot = new URL(req.url).searchParams.get('image')
     if (slot) return json(await upload(req, slot, user))
     must(
@@ -104,11 +98,6 @@ Deno.serve(async (req: Request) => {
     must(body.length <= 80000)
     const b = JSON.parse(body)
     must(b && typeof b.action === 'string')
-    if (b.action === 'linkLogin') {
-      must(user, 'Sign in first.', 401)
-      await limit(env, user.authId, 'link', 12)
-      return json(await linkLogin(DB, user, await userOf(b.secondToken)))
-    }
     const ip =
       req.headers.get('cf-connecting-ip') ||
       req.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() ||

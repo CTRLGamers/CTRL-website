@@ -48,7 +48,6 @@ export function Book({
   bookingContact,
   signed,
   email,
-  phone,
   fullName,
   staffMode = false,
   existing,
@@ -465,7 +464,7 @@ export function Book({
           <ContactFields
             person={
               existing ||
-              (staffMode ? {} : bookingContact || { email, phone, fullName })
+              (staffMode ? {} : bookingContact || { email, fullName })
             }
             profile={!staffMode && !!bookingContact}
           />

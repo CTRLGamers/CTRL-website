@@ -13,7 +13,6 @@ import {
   current,
   authenticate,
   provider,
-  smsReady,
   emailReady,
 } from '../../../lib/auth.mjs'
 import { photos } from '../../../lib/catalog.mjs'
@@ -68,7 +67,7 @@ export async function POST(req) {
     )
     const env = await runtime()
     const slot = new URL(req.url).searchParams.get('image')
-    if (slot) return json(await image(env, await current(env), slot, req))
+    if (slot) return json(await image(env, await current(), slot, req))
     must(
       h.get('content-type')?.includes('application/json') &&
         Number(h.get('content-length')) <= 80000,
@@ -88,26 +87,22 @@ export async function POST(req) {
         if (env.remote) throttle(ip, b.action)
         else await limit(env, ip, b.action, b.action === 'send' ? 15 : 45)
       }
-      return json(
-        await authenticate(env, b, b.link ? await current(env) : null),
-      )
+      return json(await authenticate(b))
     }
-    must(b.action !== 'linkLogin', 'Use the profile page to link accounts.')
     if (b.action === 'bootstrap') {
       const info = env.remote
         ? await remote(b)
-        : await execute(env, await current(env), b, ip)
+        : await execute(env, await current(), b, ip)
       return json({
         ...info,
         emailEnabled: emailReady(),
-        smsEnabled: smsReady(),
       })
     }
     if (env.remote) {
       if (['book', 'signup', 'optout'].includes(b.action)) throttle(ip, 'write')
       return json(await remote(b))
     }
-    return json(await execute(env, await current(env), b, ip))
+    return json(await execute(env, await current(), b, ip))
   } catch (e) {
     return failure(e)
   }

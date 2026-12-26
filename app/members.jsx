@@ -355,7 +355,7 @@ function Rewards({ cfg, data, update }) {
   )
 }
 export function Account(props) {
-  const { cfg, email } = props
+  const { cfg } = props
   const [data, set] = useState(null),
     [editing, edit] = useState(false),
     [error, err] = useState('')
@@ -404,10 +404,7 @@ export function Account(props) {
               Check bookings, see your balance and reserve credit for your next
               bill.
             </p>
-            <p>
-              Already joined? Use your original sign-in method, then verify the
-              other one in your profile.
-            </p>
+            <p>Already a member? Use the email address you registered with.</p>
             <a className="text" href="/book">
               Book as a guest →
             </a>
@@ -457,16 +454,6 @@ export function Account(props) {
                 Book a session
               </a>
             </div>
-            {data.member &&
-              (data.linked || (email && props.phone) ? (
-                <p>Email and mobile linked</p>
-              ) : (
-                <Login
-                  {...props}
-                  link={email ? 'phone' : 'email'}
-                  contact={email ? data.member.phone : data.member.email}
-                />
-              ))}
             <Logout />
           </div>
           <div className="stack">

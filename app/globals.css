@@ -2222,18 +2222,6 @@ a.record:hover {
   margin-top: 22px;
   width: 100%;
 }
-.login .tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
-  margin-bottom: 16px;
-}
-.login .tabs button {
-  justify-content: center;
-}
-.login .tabs svg {
-  width: 18px;
-}
 .how p {
   margin: 14px 0;
 }

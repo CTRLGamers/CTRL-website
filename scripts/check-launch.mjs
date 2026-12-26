@@ -73,7 +73,6 @@ async function check() {
   const pending = []
   for (const [value, name] of [
     [info.emailEnabled, 'Email OTP'],
-    [info.smsEnabled, 'Mobile OTP'],
     [info.mailReady, 'Booking notification sender'],
     [!info.cfg.demo, 'Owner review of policies'],
   ]) {
