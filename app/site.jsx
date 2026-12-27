@@ -2,7 +2,14 @@ import { runtime, localDemo } from '../lib/database.mjs'
 import { current, emailReady } from '../lib/auth.mjs'
 import { bootstrap } from '../lib/service.mjs'
 import { remote } from '../lib/edge.mjs'
-import { photo, maps, defaultCfg } from '../lib/catalog.mjs'
+import {
+  photo,
+  maps,
+  defaultCfg,
+  untilOpening,
+  OPEN,
+  insta,
+} from '../lib/catalog.mjs'
 import Screen from './screen'
 import { headers } from 'next/headers'
 import { cache } from 'react'
@@ -54,6 +61,7 @@ export async function meta(page) {
   return {
     title,
     description,
+    alternates: { canonical: url + '/' + page },
     openGraph: {
       title,
       description,
@@ -76,6 +84,8 @@ export default async function Site({ page }) {
     '@type': 'LocalBusiness',
     name: 'CTRL Gamers & Creators Lounge',
     url: await origin(),
+    sameAs: [insta],
+    image: new URL(photo(cfg, 'hero'), await origin()).href,
     telephone: '+919999912509',
     hasMap: maps,
     address: {
@@ -88,6 +98,13 @@ export default async function Site({ page }) {
       addressCountry: 'IN',
     },
     openingHours: 'Mo-Su 10:00-24:00',
+    specialOpeningHoursSpecification: {
+      '@type': 'OpeningHoursSpecification',
+      validFrom: OPEN,
+      validThrough: OPEN,
+      opens: '12:00',
+      closes: '00:00',
+    },
   }
   return (
     <>
@@ -102,6 +119,7 @@ export default async function Site({ page }) {
           page,
           cfg,
           online,
+          alreadyOpened: untilOpening() === 0,
           preview: localDemo(),
           canSignIn: online && emailReady(),
           ...account,

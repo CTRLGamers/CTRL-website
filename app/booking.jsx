@@ -47,6 +47,7 @@ export function Book({
   cfg: initialConfig,
   bookingContact,
   signed,
+  mailReady,
   email,
   fullName,
   staffMode = false,
@@ -194,7 +195,19 @@ export function Book({
         {edit ? 'Change a ' : staffMode ? 'Add a ' : 'Book a '}
         <em>session.</em>
       </Title>
-      <p>Choose your setup and a shared start time. Pay at the counter.</p>
+      <p>
+        Choose your setup and a shared start time. Pay at the counter.
+        {!staffMode && (
+          <>
+            {' '}
+            Already booked?{' '}
+            <a href="/confirmation" className="inline">
+              Find your booking
+            </a>
+            .
+          </>
+        )}
+      </p>
       <form
         className={'booking ' + (staffMode ? 'compact' : '')}
         onSubmit={submit}
@@ -469,6 +482,12 @@ export function Book({
             profile={!staffMode && !!bookingContact}
           />
           <Consent />
+          {!staffMode && !mailReady && (
+            <small>
+              Save your booking ID on the next screen. Email receipts are
+              currently unavailable.
+            </small>
+          )}
           <Notice error={error} />
           <button
             className="btn primary"
@@ -497,27 +516,99 @@ function wasEmailed(id) {
     return false
   }
 }
+const bookingId = /^CTRL-[A-F0-9]{20}$/
 export function Receipt() {
   const [r, set] = useState(null),
     [error, err] = useState(''),
+    [loading, wait] = useState(true),
+    [reference, remember] = useState(''),
+    [retry, refresh] = useState(0),
     [msg, copy] = useState('Copy ID')
   useEffect(() => {
-    const load = () =>
-      api('receipt', { id: location.hash.slice(1) })
-        .then(set)
-        .catch((e) => err(e.message))
+    let sequence = 0
+    const load = async () => {
+      const current = ++sequence
+      const id = location.hash.slice(1).toUpperCase()
+      remember(bookingId.test(id) ? id : '')
+      set(null)
+      copy('Copy ID')
+      err('')
+      if (!bookingId.test(id)) {
+        if (id) err('Enter the full booking ID, starting with CTRL-.')
+        wait(false)
+        return
+      }
+      wait(true)
+      try {
+        const result = await api('receipt', { id })
+        if (sequence === current) set(result)
+      } catch (e) {
+        if (sequence === current) err(e.message)
+      } finally {
+        if (sequence === current) wait(false)
+      }
+    }
+    const revisit = () => {
+      if (location.hash) load()
+    }
     load()
-    window.addEventListener('focus', load)
-    return () => window.removeEventListener('focus', load)
-  }, [])
+    window.addEventListener('hashchange', load)
+    window.addEventListener('focus', revisit)
+    return () => {
+      sequence++
+      window.removeEventListener('hashchange', load)
+      window.removeEventListener('focus', revisit)
+    }
+  }, [retry])
   return (
     <div className="wrap inside narrow">
-      {!r ? (
-        error ? (
-          <Notice error={error} />
-        ) : (
-          <p>Looking up your session…</p>
-        )
+      {loading ? (
+        <p role="status">Looking up your session…</p>
+      ) : !r ? (
+        <>
+          <Title label="Your visit">
+            Find your <em>booking.</em>
+          </Title>
+          <form
+            className="panel"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const id = e.currentTarget.elements.reference.value
+                .trim()
+                .toUpperCase()
+              if (!bookingId.test(id))
+                return err('Enter the full booking ID, starting with CTRL-.')
+              if (location.hash === '#' + id) refresh((n) => n + 1)
+              else location.hash = id
+            }}
+          >
+            <label>
+              Booking ID
+              <input
+                id="reference"
+                required
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="CTRL-…"
+                maxLength={40}
+                defaultValue={reference}
+              />
+            </label>
+            <p>
+              Use the ID from your confirmation. Keep it private, as anyone with
+              the ID can view this receipt.
+            </p>
+            <Notice error={error} />
+            <button className="btn primary">View booking</button>
+          </form>
+          <p>
+            Lost your ID?{' '}
+            <a className="inline" href="tel:+919999912509">
+              Call the lounge
+            </a>{' '}
+            for help.
+          </p>
+        </>
       ) : (
         <div className="panel receipt">
           <CircleCheck size={52} />
@@ -576,7 +667,7 @@ export function Receipt() {
           <p>
             {r.status === 'Confirmed' && wasEmailed(r.id)
               ? 'Confirmation email sent.'
-              : 'Save this page as your receipt.'}
+              : 'Save your booking ID or print this receipt. You can reopen it with Find booking.'}
           </p>
           <div className="actions">
             <Directions />
@@ -586,6 +677,9 @@ export function Receipt() {
             </button>
           </div>
           <Chat id={r.id} />
+          <a className="text" href="/confirmation">
+            Find another booking
+          </a>
         </div>
       )}
     </div>

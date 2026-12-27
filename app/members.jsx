@@ -269,6 +269,8 @@ function Rewards({ cfg, data, update }) {
         <p>
           Share one submission per activity each day. Staff review requests at
           the lounge.
+          {!(tasks.indexOf(category) < 3 ? cfg.feedback : cfg.social) &&
+            ' This activity earns no extra coins.'}
         </p>
         <form
           onSubmit={(e) => {
@@ -291,7 +293,7 @@ function Rewards({ cfg, data, update }) {
           </label>
           {tasks.indexOf(category) > 2 && (
             <p>
-              For eligible activities on{' '}
+              For activity on{' '}
               <a
                 className="inline"
                 href={insta}

@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { action, times, settings } from '../lib/core.mjs'
-import { OPEN, today, first, ist } from '../lib/catalog.mjs'
+import { OPEN, today, first, ist, untilOpening } from '../lib/catalog.mjs'
 const db = new PGlite()
 after(() => db.close())
 async function setup() {
@@ -40,6 +40,10 @@ const b = {
   price: [0, 6].includes(new Date(when).getUTCDay()) ? 199 : 149,
 }
 test('opening day, midnight and past slots', async () => {
+  const opening = Date.parse('2027-01-01T06:30:00Z')
+  assert.equal(untilOpening(opening - 1), 1)
+  assert.equal(untilOpening(opening), 0)
+  assert.equal(untilOpening(opening + 1), 0)
   const { anon } = await setup()
   const s = times(OPEN, [ps], [], '2026-12-24T19:04:00.000Z')
   assert.equal(s[0].start, 720)
@@ -52,6 +56,20 @@ test('opening day, midnight and past slots', async () => {
   await assert.rejects(anon('book', { ...b, start: 1395 }))
   await assert.rejects(anon('book', { ...b, price: 0 }))
   await assert.rejects(anon('book', { ...b, items: [{ ...ps, qty: 2 }] }))
+})
+test('private receipt reference shows current status and no customer contact fields', async () => {
+  const { anon, owner } = await setup()
+  const { id } = await anon('book', b)
+  assert.match(id, /^CTRL-[0-9A-F]{20}$/)
+  await assert.rejects(anon('receipt', { id: id.slice(0, -1) }), {
+    status: 404,
+  })
+  const receipt = await anon('receipt', { id })
+  for (const k of ['phone', 'name', 'email', 'uid', 'actor'])
+    assert.equal(receipt[k], undefined)
+  assert.equal(receipt.status, 'Confirmed')
+  await owner('status', { id, rev: 1, status: 'Cancelled' })
+  assert.equal((await anon('receipt', { id })).status, 'Cancelled')
 })
 test('simultaneous phone / web reservation, no duplicate or partial holds', async () => {
   const { db, anon, owner } = await setup()
@@ -369,7 +387,9 @@ test('gateway exposes public setup, normalises errors and throttles duplicate wr
   assert.equal(state.admin, false)
   assert.equal(state.staff, undefined)
   assert.equal(state.alerts, undefined)
-  assert.equal(state.cfg.demo, true)
+  assert.equal(state.cfg.demo, false)
+  for (const key of ['feedback', 'social', 'repeatVisit'])
+    assert.equal(state.cfg[key], 0)
   const run = async (body) => {
     try {
       return await execute(env, null, body, 'test')

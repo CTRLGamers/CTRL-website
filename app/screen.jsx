@@ -42,9 +42,7 @@ import {
   dataOf,
 } from './common'
 import {
-  noon,
-  OPEN,
-  today,
+  untilOpening,
   help,
   address,
   maps,
@@ -98,31 +96,44 @@ const places = [
     CircleDot,
   ],
 ]
-function useAfterOpening() {
-  const [opened, update] = useState(false)
+function useAfterOpening(alreadyOpened) {
+  const [opened, update] = useState(alreadyOpened)
   useEffect(() => {
-    update(today() > OPEN)
-  }, [])
+    if (opened) return
+    let timer
+    function check() {
+      clearTimeout(timer)
+      const ms = untilOpening()
+      if (!ms) update(true)
+      else timer = setTimeout(check, Math.min(ms, 86400000))
+    }
+    check()
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [opened])
   return opened
 }
 const tagline = 'Opening Friday, 1 January 2027, 12 noon'
-function Strip() {
+function Strip({ opened }) {
   const [seconds, set] = useState(null)
   useEffect(() => {
-    const run = () =>
-      set(Math.max(0, Math.floor((Date.parse(noon) - Date.now()) / 1000)))
+    if (opened) return
+    const run = () => set(Math.ceil(untilOpening() / 1000))
     run()
     const id = setInterval(run, 1000)
     return () => clearInterval(id)
-  }, [])
+  }, [opened])
   const pad = (n) => String(Math.floor(n)).padStart(2, '0')
   return (
     <a className="strip" href="/launch">
       <span>
         <CalendarClock />
-        {seconds === 0 ? 'Open daily, 10 am to midnight' : tagline}
+        {opened ? 'Open daily, 10 am to midnight' : tagline}
       </span>
-      {seconds > 0 && (
+      {!opened && seconds > 0 && (
         <strong>
           {pad(seconds / 86400)}d {pad((seconds / 3600) % 24)}h{' '}
           {pad((seconds / 60) % 60)}m {pad(seconds % 60)}s
@@ -207,8 +218,7 @@ function Header({ page }) {
     </header>
   )
 }
-function Footer({ page, admin }) {
-  const opened = useAfterOpening()
+function Footer({ page, admin, opened }) {
   return (
     <>
       <footer id="contact">
@@ -244,6 +254,7 @@ function Footer({ page, admin }) {
         </div>
         <div className="wrap footrow">
           <small>© CTRL Sarjapura</small>
+          <a href="/confirmation">Find booking</a>
           <a href="/launch">Events</a>
           <a href="/policies">Terms & privacy</a>
           <a href="/policies#optout">Opt out</a>
@@ -658,7 +669,12 @@ function Home({ cfg }) {
           </p>
           <p>
             Enter your contact details and select Confirm booking. Save your
-            booking ID and show it at the counter when you arrive to pay.
+            booking ID and show it at the counter when you arrive to pay. You
+            can{' '}
+            <a className="inline" href="/confirmation">
+              look up your booking
+            </a>{' '}
+            with that ID.
           </p>
           <p>
             To earn CTRL Coins, complete your{' '}
@@ -745,7 +761,7 @@ function Event({ event, cfg, person, opened }) {
   )
 }
 function Launch(props) {
-  const opened = useAfterOpening()
+  const { opened } = props
   const [url, set] = useState('')
   useEffect(() => set(window.location.origin + '/launch'), [])
   return (
@@ -841,8 +857,11 @@ function Policies({ cfg, ga, pixel }) {
         Sign in and complete your profile before your visit. You earn 10 coins
         for each full ₹100 paid per bill, after credit. Every 10 coins give you
         ₹1 off. Reserve credit in your wallet and show the request ID at
-        checkout. You can release unused credit in your wallet. Staff review
-        feedback and social submissions once per activity each day.
+        checkout. You can release unused credit in your wallet.
+        {!cfg.feedback &&
+          !cfg.social &&
+          !cfg.repeatVisit &&
+          ' Only purchases earn coins right now.'}
       </p>
       <h3>Privacy</h3>
       <p>
@@ -901,6 +920,7 @@ function Policies({ cfg, ga, pixel }) {
   )
 }
 export default function Screen(props) {
+  const opened = useAfterOpening(props.alreadyOpened)
   const { page } = props,
     View =
       {
@@ -927,12 +947,12 @@ export default function Screen(props) {
           )}
         </div>
       )}
-      {!page && <Strip />}
+      {!page && <Strip opened={opened} />}
       <Header {...props} />
       <main>
-        <View {...props} />
+        <View {...props} opened={opened} />
       </main>
-      <Footer {...props} />
+      <Footer {...props} opened={opened} />
       {!['staff', 'coins', 'confirmation'].includes(page) && (
         <Analytics ga={props.ga} pixel={props.pixel} />
       )}
