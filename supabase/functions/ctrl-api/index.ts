@@ -21,6 +21,7 @@ const env = {
   CTRL_OWNER: get('CTRL_OWNER') || 'ctrl.sarjapura@gmail.com',
   CTRL_ALERTS: get('CTRL_ALERTS'),
   CTRL_FROM: get('CTRL_FROM'),
+  BREVO_API_KEY: get('BREVO_API_KEY'),
   RESEND_API_KEY: get('RESEND_API_KEY'),
 }
 async function userOf(token: string) {

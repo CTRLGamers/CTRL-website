@@ -1104,7 +1104,7 @@ function FrontDesk(props) {
             <p>
               {data.mailReady
                 ? 'Review notices before retrying delivery.'
-                : 'Email delivery awaits the sender address and Resend API key. No emails have been sent from this queue.'}
+                : 'Email delivery is pending setup. These messages are saved for review.'}
             </p>
             {data.messages.map((r) => (
               <div key={r.id} className="record row">

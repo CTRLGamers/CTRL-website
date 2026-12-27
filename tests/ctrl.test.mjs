@@ -617,3 +617,45 @@ test('new pass ledger is private and the local migrations can be replayed', asyn
   )
   assert.equal(versions.rows[0].n, 2)
 })
+
+test('Brevo separates receipts and staff mail, queues failures and retries with the same key', async () => {
+  const { env, owner, anon } = await setup()
+  env.BREVO_API_KEY = 'test-only'
+  env.CTRL_ALERTS = env.CTRL_OWNER
+  env.CTRL_FROM = 'sender@example.org'
+  const calls = [],
+    original = globalThis.fetch
+  try {
+    globalThis.fetch = async (url, opts) => {
+      const body = JSON.parse(opts.body)
+      calls.push({ url, key: opts.headers['api-key'], body })
+      if (body.to[0].email === p.email && calls.length <= 2)
+        return new Response('{}', { status: 429 })
+      return Response.json({ messageId: 'test-accepted' }, { status: 201 })
+    }
+    const booking = await anon('book', b)
+    assert.equal(booking.emailed, false)
+    const board = await owner('board')
+    assert.equal(board.mailReady, true)
+    assert.equal(board.messages.length, 1)
+    assert.equal(board.messages[0].recipient, p.email)
+    await owner('retry', { id: board.messages[0].id })
+    assert.equal((await owner('board')).messages.length, 0)
+    assert.equal(calls.length, 3)
+    for (const { url, key, body } of calls) {
+      assert.equal(url, 'https://api.brevo.com/v3/smtp/email')
+      assert.equal(key, env.BREVO_API_KEY)
+      assert.equal(body.sender.email, env.CTRL_FROM)
+      assert.equal(body.replyTo.email, env.CTRL_FROM)
+      assert.equal(body.to.length, 1)
+      assert(body.textContent.includes(booking.id))
+    }
+    assert.equal(
+      calls.filter((c) => c.body.to[0].email === env.CTRL_OWNER).length,
+      1,
+    )
+    assert.equal(calls[2].body.headers.idempotencyKey, board.messages[0].id)
+  } finally {
+    globalThis.fetch = original
+  }
+})
