@@ -12,13 +12,14 @@ export default function MusicButton() {
     player.current = control
     return control.dispose
   }, [])
-  const active = state === 'on'
-  const label = active ? 'Mute background music' : 'Unmute background music'
+  const active = state === 'on' || state === 'starting'
+  const label = state === 'blocked' ? 'Start background music' : active ? 'Mute background music' : 'Unmute background music'
   return (
     <button type="button" className="circle soundtrack" aria-label={label}
       title={label} data-active={active} onClick={() => player.current?.toggle()}>
       {active ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
       <span role="status">
+        {state === 'blocked' && 'Tap for music'}
         {state === 'error' && 'Music unavailable. Tap to retry.'}
       </span>
     </button>

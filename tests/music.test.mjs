@@ -34,8 +34,9 @@ function tab() {
   return win
 }
 
-test('autoplays, loops, respects visibility and manual pause', () => {
+test('autoplays, loops, respects visibility and manual pause', async () => {
   const w = tab(), player = w.mount()
+  await Promise.resolve()
   assert.equal(w.state, 'on')
   assert.ok(w.track.loop && w.track.volume < 1)
   w.hide(true)
@@ -58,14 +59,16 @@ test('internal navigation restores position and blocked playback can be retried'
   w.document.referrer = w.location.origin + '/'
   const next = w.mount()
   assert.equal(w.track.currentTime, 11)
+  await Promise.resolve()
   assert.equal(w.state, 'on')
   next.toggle()
   w.block = true
   next.toggle()
   await Promise.resolve()
-  assert.equal(w.state, 'off')
+  assert.equal(w.state, 'blocked')
   w.block = false
   next.toggle()
+  await Promise.resolve()
   assert.equal(w.state, 'on')
   next.dispose()
   assert.ok(w.track.paused)
@@ -76,9 +79,10 @@ test('blocked autoplay retries on first click and mute survives navigation', asy
   w.block = true
   const player = w.mount()
   await Promise.resolve()
-  assert.equal(w.state, 'off')
+  assert.equal(w.state, 'blocked')
   w.block = false
   w.document.dispatchEvent(new Event('click'))
+  await Promise.resolve()
   assert.equal(w.state, 'on')
   player.toggle()
   player.dispose()
@@ -87,6 +91,7 @@ test('blocked autoplay retries on first click and mute survives navigation', asy
   assert.equal(w.state, 'off')
   assert.ok(w.track.paused)
   next.toggle()
+  await Promise.resolve()
   assert.equal(w.state, 'on')
   next.dispose()
 })
@@ -99,9 +104,25 @@ test('keyboard interaction unlocks playback unless aimed at the sound button', a
   w.block = false
   w.document.closest = () => true
   w.document.dispatchEvent(new Event('keydown'))
-  assert.equal(w.state, 'off')
+  assert.equal(w.state, 'blocked')
   w.document.closest = () => false
   w.document.dispatchEvent(new Event('keydown'))
+  await Promise.resolve()
   assert.equal(w.state, 'on')
   player.dispose()
 })
+
+for (const [type, pointerType] of [['pointerdown', 'mouse'], ['pointerup', 'touch'], ['touchend', '']]) {
+  test('unlocks on ' + type + ' without waiting for click', async () => {
+    const w = tab()
+    w.block = true
+    const player = w.mount()
+    await Promise.resolve()
+    assert.equal(w.state, 'blocked')
+    w.block = false
+    w.document.dispatchEvent(Object.assign(new Event(type), { pointerType }))
+    await Promise.resolve()
+    assert.equal(w.state, 'on')
+    player.dispose()
+  })
+}

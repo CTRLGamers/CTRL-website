@@ -2466,10 +2466,17 @@ a.record:hover {
   border-color: currentColor;
   background: #0b3038;
 }
+.soundtrack {
+  position: relative;
+}
 .soundtrack span:not(:empty) {
   position: absolute;
-  top: 100%;
-  right: 4vw;
+  top: calc(100% + 5px);
+  right: -20px;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  border: 1px solid var(--c0);
+  border-radius: 8px;
   background: #141526;
   color: white;
   padding: 12px;
