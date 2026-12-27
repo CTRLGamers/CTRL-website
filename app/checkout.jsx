@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
   weekend,
-  coinsPerRupee,
+  rupeesPerCoin,
   money,
   earn,
   today,
@@ -35,7 +35,7 @@ export function Checkout({ booking, data, close, done }) {
       cafe &&
       c.category === 'Café',
   )
-  const coins = claim ? -claim.value / coinsPerRupee : 0,
+  const coins = claim ? -claim.value * rupeesPerCoin : 0,
     passCredit = pass ? Math.min(pass.remaining, Math.max(0, price)) : 0,
     credit = coins + passCredit,
     paid = price - credit

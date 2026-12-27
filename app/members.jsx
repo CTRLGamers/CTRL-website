@@ -33,7 +33,7 @@ import {
 import { Book } from './booking'
 import {
   money,
-  coinsPerRupee,
+  rupeesPerCoin,
   coinPolicy,
   minutes,
   itemText,
@@ -169,9 +169,9 @@ function Rewards({ cfg, data, update }) {
     [error, err] = useState(''),
     [message, set] = useState(''),
     [busy, wait] = useState(false)
-  const [amount, amountSet] = useState('1')
+  const [amount, amountSet] = useState(String(rupeesPerCoin))
   const available = data.available,
-    limit = Math.floor(available / coinsPerRupee)
+    limit = available * rupeesPerCoin
   const pending = data.claims.find((c) => c.status === 'Pending' && c.value < 0)
   async function request(type, detail) {
     err('')
@@ -242,7 +242,8 @@ function Rewards({ cfg, data, update }) {
                 <input
                   required
                   type="number"
-                  min={1}
+                  min={rupeesPerCoin}
+                  step={rupeesPerCoin}
                   max={limit}
                   value={amount}
                   onChange={(e) => amountSet(e.target.value)}
@@ -250,11 +251,15 @@ function Rewards({ cfg, data, update }) {
               </label>
             </div>
             <button className="btn primary" disabled={busy}>
-              Reserve {Number(amount) * coinsPerRupee} coins
+              {Number(amount) > 0 && Number(amount) % rupeesPerCoin === 0
+                ? 'Reserve ' +
+                  Number(amount) / rupeesPerCoin +
+                  (Number(amount) === rupeesPerCoin ? ' coin' : ' coins')
+                : 'Enter a multiple of ₹' + rupeesPerCoin}
             </button>
           </form>
         ) : (
-          <p>You need 5 eligible coins for ₹1 off at Coco Café.</p>
+          <p>Each eligible coin gives you ₹{rupeesPerCoin} off at Coco Café.</p>
         )}
         <Notice error={error}>{message}</Notice>
         <h3>Feedback & social activity</h3>
@@ -379,10 +384,7 @@ export function Account(props) {
       <Title label="Membership">
         CTRL <em>Coins.</em>
       </Title>
-      <p>
-        Earn 10 coins per ₹100 paid. {coinPolicy} Get ₹2 per 10 coins from the
-        next calendar day (IST).
-      </p>
+      <p>Earn 10 coins per ₹100 paid. {coinPolicy}</p>
       {cfg.repeatVisit > 0 && (
         <p>
           Earn {cfg.repeatVisit} extra coins on your first paid session of each
@@ -421,8 +423,7 @@ export function Account(props) {
               <strong>{data.balance}</strong> CTRL Coins
               {data.held > 0 && <p>{data.held} reserved for pending rewards</p>}
               <p>
-                {money(Math.floor(data.available / coinsPerRupee))} available at
-                Coco Café
+                {money(data.available * rupeesPerCoin)} available at Coco Café
               </p>
               {data.locked > 0 && (
                 <p>{data.locked} coins unlock tomorrow at midnight IST.</p>

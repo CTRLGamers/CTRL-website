@@ -697,10 +697,7 @@ function Home({ cfg }) {
             <h2>
               Earn <em>CTRL Coins.</em>
             </h2>
-            <p>
-              Earn 10 coins for every ₹100 paid. {coinPolicy} 10 coins give you
-              ₹2 off from the next calendar day (IST).
-            </p>
+            <p>Earn 10 coins for every ₹100 paid. {coinPolicy}</p>
           </div>
           <a className="btn primary" href="/coins">
             Join CTRL Coins
@@ -857,10 +854,10 @@ function Policies({ cfg, ga, pixel }) {
       <h3>CTRL Coins</h3>
       <p>
         Sign in and complete your profile before your visit. You earn 10 coins
-        for each full ₹100 paid per bill, after credit. Redeem 10 coins for ₹2
-        at Coco Café only, starting the next calendar day in Bengaluru. Reserve
-        credit in your wallet and show the request ID at checkout. You can
-        release unused credit in your wallet.
+        for each full ₹100 paid per bill, after credit. {coinPolicy} Coins
+        unlock at midnight IST after you earn them and can only be used at Coco
+        Café. Reserve credit in your wallet and show the request ID at checkout.
+        You can release unused credit in your wallet.
         {!cfg.feedback &&
           !cfg.social &&
           !cfg.repeatVisit &&

@@ -189,7 +189,7 @@ test('one credit per visit, feedback review, no double redemption', async () => 
   await owner('cafe', sale)
   await assert.rejects(owner('cafe', { ...sale, receipt: 'DEMO2' }))
   await assert.rejects(owner('review', { id: drink.id, approve: true }))
-  assert.equal((await fan('account')).balance, 15)
+  assert.equal((await fan('account')).balance, 24)
 })
 test('configurable prices and sender, email delivery with mock provider', async () => {
   const { owner, env, anon } = await setup()
@@ -261,7 +261,7 @@ test('concurrent café reward requests cannot overcommit a balance', async () =>
     "INSERT INTO ctrl.ledger VALUES ('opening','member',200,'Opening balance','staff','2026-12-24')",
   )
   const result = await Promise.allSettled(
-    ['Café', 'Café'].map((category) => fan('claim', { category, credit: 15 })),
+    ['Café', 'Café'].map((category) => fan('claim', { category, credit: 16 })),
   )
   assert.equal(result.filter((x) => x.status === 'fulfilled').length, 1)
   const a = await fan('account')
@@ -305,12 +305,12 @@ test('credit applies only once, rewards use complete hundreds actually paid per 
   }
   await assert.rejects(owner('cafe', { ...applied, paid: 201 }))
   const during = await fan('account')
-  assert.equal(during.held, 20)
+  assert.equal(during.held, 2)
   assert.equal(during.balance, 40)
   await assert.rejects(owner('cafe', { ...applied, claim: 'BADID' }))
   assert.equal((await owner('cafe', applied)).bonus, 10)
   const paid = await fan('account')
-  assert.equal(paid.balance, 30)
+  assert.equal(paid.balance, 48)
   assert.equal(paid.held, 0)
   assert.equal((await owner('board')).payments.length, 2)
 })
@@ -561,7 +561,7 @@ test('pass credit respects the date, proof of payment, member identity and net c
   const paid = await owner('cafe', bill)
   assert.equal(paid.credit, 204)
   assert.equal(paid.bonus, 0)
-  assert.equal((await fan('account')).balance, 20)
+  assert.equal((await fan('account')).balance, 38)
 })
 test('desk cap includes linked reservations but ignores cancellations and the edited order itself', async () => {
   const { anon, owner } = await setup()
@@ -713,13 +713,21 @@ test('members appear once and redemption starts at midnight IST for café only',
     fan('claim', { category: 'Gaming', credit: 1 }),
     /Café only/,
   )
-  await assert.rejects(fan('claim', { category: 'Café', credit: 3 }))
-  const hold = await fan('claim', { category: 'Café', credit: 2 })
+  await assert.rejects(
+    fan('claim', { category: 'Café', credit: 3 }),
+    /multiples/,
+  )
+  await assert.rejects(
+    fan('claim', { category: 'Café', credit: 22 }),
+    /eligible/,
+  )
+  const hold = await fan('claim', { category: 'Café', credit: 20 })
+  assert.equal((await fan('account')).held, 10)
   assert.equal((await fan('account')).available, 0)
   await owner('cafe', {
     phone: p.phone,
     price: 120,
-    paid: 118,
+    paid: 100,
     receipt: 'TEST12',
     claim: hold.id,
   })
