@@ -373,7 +373,7 @@ function Home({ cfg }) {
       <section className="hero">
         <div className="scene">
           <img
-            className="art"
+            className="art" data-photo={picture}
             key={picture}
             src={photo(cfg, picture)}
             alt={caption}

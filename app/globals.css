@@ -2450,3 +2450,13 @@ a.record:hover {
   color: var(--c0);
   margin-top: 6px;
 }
+
+/* Keep the wall sign to the right of the headline and show the pool table. */
+.hero .scene .art[data-photo='hero'] {
+  object-position: 68% 46%;
+}
+@media (max-width: 620px) {
+  .hero .scene .art[data-photo='hero'] {
+    object-position: 78% 48%;
+  }
+}
