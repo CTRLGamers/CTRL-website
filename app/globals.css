@@ -2460,3 +2460,22 @@ a.record:hover {
     object-position: 78% 48%;
   }
 }
+
+.soundtrack[data-active='true'] {
+  color: var(--c0);
+  border-color: currentColor;
+  background: #0b3038;
+}
+.soundtrack span:not(:empty) {
+  position: absolute;
+  top: 100%;
+  right: 4vw;
+  background: #141526;
+  color: white;
+  padding: 12px;
+}
+@media (min-width: 1061px) and (max-width: 1250px) {
+  .topbar nav { gap: 14px; }
+  .topbar .tools { gap: 8px; }
+  .topbar .btn { padding-inline: 12px; }
+}

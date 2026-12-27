@@ -1,4 +1,5 @@
 'use client'
+import MusicButton from './music'
 import { useState, useEffect } from 'react'
 import { Logout } from './login'
 import {
@@ -197,6 +198,7 @@ function Header({ page }) {
           </a>
         </nav>
         <div className="tools">
+          {page !== 'staff' && <MusicButton />}
           <a
             className="circle user"
             href="/coins"
