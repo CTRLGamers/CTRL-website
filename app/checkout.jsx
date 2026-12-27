@@ -1,5 +1,12 @@
 import { useState } from 'react'
-import { money, earn, today, fullDay } from '../lib/catalog.mjs'
+import {
+  weekend,
+  coinsPerRupee,
+  money,
+  earn,
+  today,
+  fullDay,
+} from '../lib/catalog.mjs'
 import { Dialog, Notice, api } from './common'
 export function Checkout({ booking, data, close, done }) {
   const cafe = !booking.id
@@ -25,9 +32,10 @@ export function Checkout({ booking, data, close, done }) {
       c.value < 0 &&
       c.status === 'Pending' &&
       c.id === code.trim().toUpperCase() &&
-      c.category === (cafe ? 'Café' : 'Gaming'),
+      cafe &&
+      c.category === 'Café',
   )
-  const coins = claim ? -claim.value / 10 : 0,
+  const coins = claim ? -claim.value / coinsPerRupee : 0,
     passCredit = pass ? Math.min(pass.remaining, Math.max(0, price)) : 0,
     credit = coins + passCredit,
     paid = price - credit
@@ -144,7 +152,7 @@ export function Checkout({ booking, data, close, done }) {
                 holder before applying credit.
               </Notice>
             )}
-            {price >= 799 && (
+            {price >= 799 && weekend(today()) && (
               <Notice>Include a free warm brownie with ice cream.</Notice>
             )}
           </>
@@ -172,16 +180,21 @@ export function Checkout({ booking, data, close, done }) {
         {member ? (
           <>
             <p>Member · {member.name}</p>
-            <label>
-              Credit request ID (optional)
-              <input
-                autoComplete="off"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="Shown in member wallet"
-              />
-            </label>
-            <small>Verify the request on the member’s device.</small>
+            {cafe && (
+              <>
+                {' '}
+                <label>
+                  Credit request ID (optional)
+                  <input
+                    autoComplete="off"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    placeholder="Shown in member wallet"
+                  />
+                </label>
+                <small>Verify the request on the member’s device.</small>
+              </>
+            )}
           </>
         ) : (
           <p>Guest payment · No coins earned</p>

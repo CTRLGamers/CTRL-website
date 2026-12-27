@@ -33,6 +33,8 @@ import {
 import { Book } from './booking'
 import {
   money,
+  coinsPerRupee,
+  coinPolicy,
   minutes,
   itemText,
   groups,
@@ -167,10 +169,9 @@ function Rewards({ cfg, data, update }) {
     [error, err] = useState(''),
     [message, set] = useState(''),
     [busy, wait] = useState(false)
-  const [amount, amountSet] = useState('1'),
-    [use, useSet] = useState('Gaming')
-  const available = data.balance - data.held,
-    limit = Math.floor(available / 10)
+  const [amount, amountSet] = useState('1')
+  const available = data.available,
+    limit = Math.floor(available / coinsPerRupee)
   const pending = data.claims.find((c) => c.status === 'Pending' && c.value < 0)
   async function request(type, detail) {
     err('')
@@ -231,17 +232,11 @@ function Rewards({ cfg, data, update }) {
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              request(use)
+              request('Café')
             }}
           >
             <div className="fields">
-              <label>
-                Spend on
-                <select value={use} onChange={(e) => useSet(e.target.value)}>
-                  <option>Gaming</option>
-                  <option>Café</option>
-                </select>
-              </label>
+              <p>Coco Café only</p>
               <label>
                 Credit in ₹ (up to {limit})
                 <input
@@ -255,14 +250,11 @@ function Rewards({ cfg, data, update }) {
               </label>
             </div>
             <button className="btn primary" disabled={busy}>
-              Reserve {Number(amount) * 10} coins
+              Reserve {Number(amount) * coinsPerRupee} coins
             </button>
           </form>
         ) : (
-          <p>
-            You need 10 available coins for ₹1 off a gaming session or Coco Café
-            bill.
-          </p>
+          <p>You need 5 eligible coins for ₹1 off at Coco Café.</p>
         )}
         <Notice error={error}>{message}</Notice>
         <h3>Feedback & social activity</h3>
@@ -388,8 +380,8 @@ export function Account(props) {
         CTRL <em>Coins.</em>
       </Title>
       <p>
-        Earn 10 coins per ₹100 paid. Use 10 coins for ₹1 off at CTRL or Coco
-        Café.
+        Earn 10 coins per ₹100 paid. {coinPolicy} Get ₹2 per 10 coins from the
+        next calendar day (IST).
       </p>
       {cfg.repeatVisit > 0 && (
         <p>
@@ -428,7 +420,13 @@ export function Account(props) {
               </h3>
               <strong>{data.balance}</strong> CTRL Coins
               {data.held > 0 && <p>{data.held} reserved for pending rewards</p>}
-              <p>{money(Math.floor(data.available / 10))} available credit</p>
+              <p>
+                {money(Math.floor(data.available / coinsPerRupee))} available at
+                Coco Café
+              </p>
+              {data.locked > 0 && (
+                <p>{data.locked} coins unlock tomorrow at midnight IST.</p>
+              )}
               <button className="text" onClick={load}>
                 Refresh wallet
               </button>{' '}
@@ -722,7 +720,11 @@ function Editor({ data, cfg }) {
                   ' · ' +
                   minutes(parseInt(k.replace(/^\D+/, '')) || g[3][0]) +
                   (k.endsWith('Happy') ? ' · Happy' : ' · Standard')
-                : k}
+                : k === 'unwindChair'
+                  ? 'Full-day chair add-on · 20 min'
+                  : k === 'unwind'
+                    ? 'Full-day foot add-on · 15 min'
+                    : k}
               <input
                 type="number"
                 min={1}
@@ -785,6 +787,50 @@ function Editor({ data, cfg }) {
         ))}
       </div>
     </form>
+  )
+}
+function MemberList({ members }) {
+  const [query, setQuery] = useState('')
+  const matches = members.filter((m) =>
+    [m.name, m.email, m.phone]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.toLowerCase().trim()),
+  )
+  return (
+    <>
+      <h3>CTRL Coins members</h3>
+      <p>Newest registrations first · Updates automatically</p>
+      <label>
+        Find a member
+        <input
+          type="search"
+          placeholder="Name, email or phone"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
+      {!matches.length && (
+        <p>{query ? 'No matching members.' : 'No registrations yet.'}</p>
+      )}
+      {matches.map((m) => (
+        <details key={m.uid} className="record">
+          <summary>
+            {m.name} · {m.balance} coins · Joined {stamp(m.created)}
+          </summary>
+          <p>
+            {m.email} · {m.phone}
+          </p>
+          {Object.entries(JSON.parse(m.profile))
+            .filter(([, v]) => !!v)
+            .map(([k, v]) => (
+              <p key={k}>
+                {k} · {String(v)}
+              </p>
+            ))}
+        </details>
+      ))}
+    </>
   )
 }
 function FrontDesk(props) {
@@ -851,6 +897,8 @@ function FrontDesk(props) {
                 )
                 .join(' / '),
             )
+          if (last.current && changes.memberCount > last.current.memberCount)
+            notify('New CTRL Coins registration · Open Members to review.')
           last.current = changes
           await load()
         }
@@ -896,6 +944,7 @@ function FrontDesk(props) {
         {[
           'Bookings',
           'Reports',
+          'Members',
           'Customers',
           'Sign-ups',
           'Rewards',
@@ -908,6 +957,7 @@ function FrontDesk(props) {
             onClick={() => show(t)}
           >
             {t}
+            {t === 'Members' && ' (' + data.members.length + ')'}
             {t === 'Rewards' && pending.length
               ? ' (' + pending.length + ')'
               : ''}
@@ -916,6 +966,7 @@ function FrontDesk(props) {
       </div>
       <Notice error={error}>{msg}</Notice>
       <div className="panel">
+        {tab === 'Members' && <MemberList members={data.members} />}
         {tab === 'Reports' && (
           <Reports data={data} date={date} filter={filter} />
         )}
@@ -1062,8 +1113,8 @@ function FrontDesk(props) {
           <>
             <h3>Reward requests</h3>
             <p>
-              Verify visits and social activity. Apply credits through Take
-              payment or Record café sale using the member’s request ID.
+              Verify visits and social activity. Apply coin credits through
+              Record café sale using the member’s request ID.
             </p>
             {data.claims.map((r) => (
               <div className="record" key={r.id}>

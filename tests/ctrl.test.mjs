@@ -175,6 +175,7 @@ test('one credit per visit, feedback review, no double redemption', async () => 
   })
   await owner('review', { id: feedback.id, approve: true })
   await assert.rejects(owner('review', { id: feedback.id, approve: true }))
+  await db.exec("update ctrl.ledger set created='2020-01-01' where delta>0")
   const drink = await fan('claim', { category: 'Café', credit: 2 })
   await assert.rejects(fan('claim', { category: 'Café', credit: 2 }))
   await assert.rejects(owner('review', { id: drink.id, approve: true }))
@@ -188,7 +189,7 @@ test('one credit per visit, feedback review, no double redemption', async () => 
   await owner('cafe', sale)
   await assert.rejects(owner('cafe', { ...sale, receipt: 'DEMO2' }))
   await assert.rejects(owner('review', { id: drink.id, approve: true }))
-  assert.equal((await fan('account')).balance, 5)
+  assert.equal((await fan('account')).balance, 15)
 })
 test('configurable prices and sender, email delivery with mock provider', async () => {
   const { owner, env, anon } = await setup()
@@ -253,16 +254,14 @@ test('working creator profile, social verification and authorised desk staff', a
   await owner('content', { cfg, staff: '', alerts: env.CTRL_OWNER })
   await assert.rejects(desk('board'))
 })
-test('concurrent café and gaming reward requests cannot overcommit a balance', async () => {
+test('concurrent café reward requests cannot overcommit a balance', async () => {
   const { fan, owner, db } = await setup()
   await fan('profile', { ...p, age: 26, games: 'CS2', category: 'Student' })
   await db.exec(
     "INSERT INTO ctrl.ledger VALUES ('opening','member',200,'Opening balance','staff','2026-12-24')",
   )
   const result = await Promise.allSettled(
-    ['Gaming', 'Café'].map((category) =>
-      fan('claim', { category, credit: 15 }),
-    ),
+    ['Café', 'Café'].map((category) => fan('claim', { category, credit: 15 })),
   )
   assert.equal(result.filter((x) => x.status === 'fulfilled').length, 1)
   const a = await fan('account')
@@ -278,7 +277,7 @@ import { verified, loginEmail } from '../lib/accounts.mjs'
 import { bootstrap, execute, failure } from '../lib/service.mjs'
 
 test('credit applies only once, rewards use complete hundreds actually paid per bill', async () => {
-  const { owner, fan } = await setup()
+  const { owner, fan, db } = await setup()
   assert.deepEqual(
     [0, 99, 100, 199, 200, 450, 799].map(earn),
     [0, 0, 10, 10, 20, 40, 70],
@@ -291,6 +290,11 @@ test('credit applies only once, rewards use complete hundreds actually paid per 
   ])
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
   assert.equal((await fan('account')).balance, 40)
+  await assert.rejects(
+    fan('claim', { category: 'Café', credit: 4 }),
+    /eligible/,
+  )
+  await db.exec("update ctrl.ledger set created='2020-01-01' where delta>0")
   const claim = await fan('claim', { category: 'Café', credit: 4 })
   const applied = {
     ...bill,
@@ -301,12 +305,12 @@ test('credit applies only once, rewards use complete hundreds actually paid per 
   }
   await assert.rejects(owner('cafe', { ...applied, paid: 201 }))
   const during = await fan('account')
-  assert.equal(during.held, 40)
+  assert.equal(during.held, 20)
   assert.equal(during.balance, 40)
   await assert.rejects(owner('cafe', { ...applied, claim: 'BADID' }))
   assert.equal((await owner('cafe', applied)).bonus, 10)
   const paid = await fan('account')
-  assert.equal(paid.balance, 10)
+  assert.equal(paid.balance, 30)
   assert.equal(paid.held, 0)
   assert.equal((await owner('board')).payments.length, 2)
 })
@@ -443,7 +447,7 @@ test('happy cutoffs, weekend, bundle, chair, desk and unwind', async () => {
     start: 600,
     items: [
       { key: 'desk', duration: 600, qty: 1 },
-      { key: 'foot', duration: 20, qty: 1 },
+      { key: 'foot', duration: 15, qty: 1 },
     ],
     price: 498,
   })
@@ -536,6 +540,11 @@ test('pass credit respects the date, proof of payment, member identity and net c
     }),
     /pass holder/,
   )
+  await assert.rejects(
+    fan('claim', { category: 'Café', credit: 4 }),
+    /eligible/,
+  )
+  await db.exec("update ctrl.ledger set created='2020-01-01' where delta>0")
   const claim = await fan('claim', { category: 'Café', credit: 4 })
   const bill = {
     passId,
@@ -552,7 +561,7 @@ test('pass credit respects the date, proof of payment, member identity and net c
   const paid = await owner('cafe', bill)
   assert.equal(paid.credit, 204)
   assert.equal(paid.bonus, 0)
-  assert.equal((await fan('account')).balance, 0)
+  assert.equal((await fan('account')).balance, 20)
 })
 test('desk cap includes linked reservations but ignores cancellations and the edited order itself', async () => {
   const { anon, owner } = await setup()
@@ -658,4 +667,61 @@ test('Brevo separates receipts and staff mail, queues failures and retries with 
   } finally {
     globalThis.fetch = original
   }
+})
+test('new tariffs share hardware and enforce alternative full-day extras', async () => {
+  const { anon } = await setup()
+  const day = '2099-01-05'
+  const gta = { ...ps, key: 'gta' },
+    foot = { ...ps, key: 'foot', duration: 15 },
+    chair = { ...ps, key: 'chair', duration: 20 },
+    desk = { ...ps, key: 'desk', duration: 600 },
+    pool = { ...ps, key: 'pool', duration: 30 }
+  const slots = (...items) => anon('slots', { day, items })
+  for (const [item, happy, standard] of [
+    [gta, 199, 249],
+    [foot, 49, 69],
+    [pool, 199, 299],
+    [{ ...pool, duration: 60 }, 398, 598],
+  ]) {
+    const { prices } = await slots(item)
+    assert.equal(prices[720], happy)
+    assert.equal(prices[1020], standard)
+  }
+  assert.equal((await slots(desk, chair)).prices[720], 548)
+  assert.equal((await slots(desk, foot)).prices[720], 498)
+  await assert.rejects(slots(desk, chair, foot), /either/)
+  await assert.rejects(slots(ps, gta))
+  await anon('book', { ...b, day, items: [gta], price: 199 })
+  assert.equal((await slots(ps)).slots.includes(720), false)
+  assert.equal((await slots(ps)).slots.includes(780), true)
+})
+test('members appear once and redemption starts at midnight IST for café only', async () => {
+  const { owner, fan, db } = await setup()
+  const profile = { ...p, age: 12, category: 'Student', games: 'Tekken' }
+  await fan('profile', profile)
+  await fan('profile', profile)
+  assert.equal((await owner('changes')).memberCount, 1)
+  assert.equal((await owner('board')).members[0].name, p.name)
+  const midnight = Date.parse(today() + 'T00:00:00+05:30')
+  for (const t of [midnight - 1, midnight])
+    await db.query(
+      "insert into ctrl.ledger values ($1,'member',10,'Test','staff',$2)",
+      [String(t), new Date(t).toISOString()],
+    )
+  assert.equal((await fan('account')).available, 10)
+  await assert.rejects(
+    fan('claim', { category: 'Gaming', credit: 1 }),
+    /Café only/,
+  )
+  await assert.rejects(fan('claim', { category: 'Café', credit: 3 }))
+  const hold = await fan('claim', { category: 'Café', credit: 2 })
+  assert.equal((await fan('account')).available, 0)
+  await owner('cafe', {
+    phone: p.phone,
+    price: 120,
+    paid: 118,
+    receipt: 'TEST12',
+    claim: hold.id,
+  })
+  assert.equal((await fan('account')).available, 0)
 })

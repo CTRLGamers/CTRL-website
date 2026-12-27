@@ -5,6 +5,7 @@ import { remote } from '../lib/edge.mjs'
 import {
   photo,
   maps,
+  street,
   defaultCfg,
   untilOpening,
   OPEN,
@@ -90,8 +91,7 @@ export default async function Site({ page }) {
     hasMap: maps,
     address: {
       '@type': 'PostalAddress',
-      streetAddress:
-        'MKR Plaza, 2nd floor, 86/2, Sarjapur–Marathahalli Road, Dommasandra',
+      streetAddress: street,
       addressLocality: 'Bengaluru',
       addressRegion: 'Karnataka',
       postalCode: '562125',

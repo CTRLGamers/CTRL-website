@@ -45,6 +45,7 @@ import {
   untilOpening,
   help,
   address,
+  coinPolicy,
   maps,
   insta,
   photo,
@@ -325,8 +326,8 @@ function MenuList({ cfg }) {
     <div className="menuList">
       <p className="veg">● 100% pure veg · Order at the counter</p>
       <p className="treat">
-        Spend ₹799 on food and drinks and get a warm brownie with ice cream
-        free.
+        On Saturdays and Sundays, spend ₹799 on food and drinks and get a warm
+        brownie with ice cream free.
       </p>
       {[...sections].map(([heading, rows], i) => (
         <details key={heading} open={i === 0}>
@@ -522,10 +523,10 @@ function Home({ cfg }) {
             <h3>Pool table</h3>
             <p>
               Play a frame between matches. From {money(cfg.rates.poolHappy)}{' '}
-              per hour.
+              per 30 minutes.
             </p>
           </div>
-          <BookingLink plan="pool" d={60} style="rim">
+          <BookingLink plan="pool" d={30} style="rim">
             Book pool
           </BookingLink>
         </div>
@@ -561,7 +562,7 @@ function Home({ cfg }) {
                     Book {room === 3 ? 'a desk' : 'a chair'}
                   </BookingLink>
                   {room === 4 && (
-                    <BookingLink plan="foot" d={20} style="rim">
+                    <BookingLink plan="foot" d={15} style="rim">
                       Foot massager
                     </BookingLink>
                   )}
@@ -657,9 +658,10 @@ function Home({ cfg }) {
           ))}
         </div>
         <p>
-          Work &amp; Unwind · Add a 20-minute foot massage to a full-day booking
-          for {money(cfg.rates.unwind)} instead of the regular{' '}
-          {money(cfg.rates.foot)}.
+          Work &amp; Unwind · With a full-day pass, choose a 15-minute foot
+          massage for {money(cfg.rates.unwind)} (regular {money(cfg.rates.foot)}
+          ) or a 20-minute full-body zero-gravity chair massage for{' '}
+          {money(cfg.rates.unwindChair)} (regular {money(cfg.rates.chair)}).
         </p>
         <details>
           <summary>How booking works</summary>
@@ -696,8 +698,8 @@ function Home({ cfg }) {
               Earn <em>CTRL Coins.</em>
             </h2>
             <p>
-              Earn 10 coins for every ₹100 paid. Every 10 coins give you ₹1 of
-              credit for gaming or Coco Café.
+              Earn 10 coins for every ₹100 paid. {coinPolicy} 10 coins give you
+              ₹2 off from the next calendar day (IST).
             </p>
           </div>
           <a className="btn primary" href="/coins">
@@ -855,9 +857,10 @@ function Policies({ cfg, ga, pixel }) {
       <h3>CTRL Coins</h3>
       <p>
         Sign in and complete your profile before your visit. You earn 10 coins
-        for each full ₹100 paid per bill, after credit. Every 10 coins give you
-        ₹1 off. Reserve credit in your wallet and show the request ID at
-        checkout. You can release unused credit in your wallet.
+        for each full ₹100 paid per bill, after credit. Redeem 10 coins for ₹2
+        at Coco Café only, starting the next calendar day in Bengaluru. Reserve
+        credit in your wallet and show the request ID at checkout. You can
+        release unused credit in your wallet.
         {!cfg.feedback &&
           !cfg.social &&
           !cfg.repeatVisit &&

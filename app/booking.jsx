@@ -12,6 +12,8 @@ import {
 } from 'lucide-react'
 import {
   group,
+  resource,
+  recovery,
   OPEN,
   fullDay,
   today,
@@ -130,7 +132,15 @@ export function Book({
   }, [lines, day, refresh, initial])
   const update = (j, props) =>
     change(lines.map((l, i) => (i === j ? { ...l, ...props } : l)))
-  const remaining = groups.filter((g) => !lines.some((l) => l.key === g[0]))
+  const allowed = (key, index = -1) => {
+    const others = lines.filter((_, j) => j !== index)
+    return !others.some(
+      (l) =>
+        resource(l.key) === resource(key) ||
+        (fullDay(others) && recovery(key) && recovery(l.key)),
+    )
+  }
+  const remaining = groups.filter((g) => allowed(g[0]))
   const periods = ['Morning', 'Afternoon', 'Evening']
   const periodOf = (t) => (t < 720 ? 0 : t < 1020 ? 1 : 2)
   const available = periods.map(
@@ -230,9 +240,7 @@ export function Book({
                         }
                       >
                         {groups
-                          .filter(
-                            (g) => g[0] === l.key || remaining.includes(g),
-                          )
+                          .filter((g) => g[0] === l.key || allowed(g[0], i))
                           .map(([k, n]) => (
                             <option key={k} value={k}>
                               {n}
@@ -253,7 +261,15 @@ export function Book({
                         }
                       >
                         {g[3].map((v) => (
-                          <option key={v} value={v}>
+                          <option
+                            key={v}
+                            value={v}
+                            disabled={
+                              l.key === 'desk' &&
+                              v === 600 &&
+                              lines.filter((x) => recovery(x.key)).length > 1
+                            }
+                          >
                             {l.key === 'desk' && v === 600
                               ? 'Full day'
                               : l.key === 'desk' && v === 240
@@ -315,15 +331,27 @@ export function Book({
                 </div>
               )
             })}
-            {fullDay(lines) && !lines.some((l) => l.key === 'foot') && (
-              <button
-                type="button"
-                className="text addfoot"
-                onClick={() => change([...lines, mk('foot', 20)])}
-              >
-                <Plus />
-                Add 20 min foot massage · {money(cfg.rates.unwind)}
-              </button>
+            {fullDay(lines) && !lines.some((l) => recovery(l.key)) && (
+              <>
+                <button
+                  type="button"
+                  className="text addfoot"
+                  onClick={() => change([...lines, mk('foot', 15)])}
+                >
+                  <Plus />
+                  Add 15 min foot massage · {money(cfg.rates.unwind)}
+                </button>
+                <span> or </span>
+                <button
+                  type="button"
+                  className="text addfoot"
+                  onClick={() => change([...lines, mk('chair', 20)])}
+                >
+                  <Plus />
+                  Add 20 min full-body zero-gravity chair massage ·{' '}
+                  {money(cfg.rates.unwindChair)}
+                </button>
+              </>
             )}
             {lines.some((l) => l.key === 'desk') && (
               <small>
@@ -488,6 +516,7 @@ export function Book({
               currently unavailable.
             </small>
           )}
+          <p>{cfg.age}</p>
           <Notice error={error} />
           <button
             className="btn primary"
