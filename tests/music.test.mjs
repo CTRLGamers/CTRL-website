@@ -13,6 +13,7 @@ function tab() {
     setItem: (k,v) => saved.set(k,v),
     removeItem: k => saved.delete(k),
   }
+  win.localStorage = win.sessionStorage
   win.Audio = class {
     constructor(src) {
       assert.equal(src, '/media/ctrl-loop.mp3')
@@ -33,10 +34,9 @@ function tab() {
   return win
 }
 
-test('loads on demand, loops, respects visibility and manual pause', () => {
+test('autoplays, loops, respects visibility and manual pause', () => {
   const w = tab(), player = w.mount()
-  assert.equal(w.track, undefined)
-  player.toggle()
+  assert.equal(w.state, 'on')
   assert.ok(w.track.loop && w.track.volume < 1)
   w.hide(true)
   assert.ok(w.track.paused)
@@ -52,7 +52,6 @@ test('loads on demand, loops, respects visibility and manual pause', () => {
 
 test('internal navigation restores position and blocked playback can be retried', async () => {
   const w = tab(), first = w.mount()
-  first.toggle()
   w.track.currentTime = 11
   w.dispatchEvent(new Event('pagehide'))
   first.dispose()
@@ -70,4 +69,39 @@ test('internal navigation restores position and blocked playback can be retried'
   assert.equal(w.state, 'on')
   next.dispose()
   assert.ok(w.track.paused)
+})
+
+test('blocked autoplay retries on first click and mute survives navigation', async () => {
+  const w = tab()
+  w.block = true
+  const player = w.mount()
+  await Promise.resolve()
+  assert.equal(w.state, 'off')
+  w.block = false
+  w.document.dispatchEvent(new Event('click'))
+  assert.equal(w.state, 'on')
+  player.toggle()
+  player.dispose()
+  const next = w.mount()
+  w.document.dispatchEvent(new Event('click'))
+  assert.equal(w.state, 'off')
+  assert.ok(w.track.paused)
+  next.toggle()
+  assert.equal(w.state, 'on')
+  next.dispose()
+})
+
+test('keyboard interaction unlocks playback unless aimed at the sound button', async () => {
+  const w = tab()
+  w.block = true
+  const player = w.mount()
+  await Promise.resolve()
+  w.block = false
+  w.document.closest = () => true
+  w.document.dispatchEvent(new Event('keydown'))
+  assert.equal(w.state, 'off')
+  w.document.closest = () => false
+  w.document.dispatchEvent(new Event('keydown'))
+  assert.equal(w.state, 'on')
+  player.dispose()
 })

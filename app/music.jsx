@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Music, Pause } from 'lucide-react'
+import { VolumeX, Volume2 } from 'lucide-react'
 import { loungePlayer } from '../lib/lounge-player.mjs'
 
 export default function MusicButton() {
@@ -13,11 +13,11 @@ export default function MusicButton() {
     return control.dispose
   }, [])
   const active = state === 'on'
-  const label = active ? 'Pause background music' : 'Play background music'
+  const label = active ? 'Mute background music' : 'Unmute background music'
   return (
     <button type="button" className="circle soundtrack" aria-label={label}
       title={label} data-active={active} onClick={() => player.current?.toggle()}>
-      {active ? <Pause aria-hidden /> : <Music aria-hidden />}
+      {active ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
       <span role="status">
         {state === 'error' && 'Music unavailable. Tap to retry.'}
       </span>
