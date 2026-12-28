@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite'
 import { embeddedDatabase, migration } from '../lib/database.mjs'
+import { database } from '../lib/adapter.mjs'
 import { after } from 'node:test'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -56,6 +57,27 @@ test('opening day, midnight and past slots', async () => {
   await assert.rejects(anon('book', { ...b, start: 1395 }))
   await assert.rejects(anon('book', { ...b, price: 0 }))
   await assert.rejects(anon('book', { ...b, items: [{ ...ps, qty: 2 }] }))
+})
+test('Postgres infers text for the pre-serialized station allocation', async () => {
+  const { anon, env, db } = await setup()
+  let allocationType
+  env.DB = database((work) =>
+    db.transaction((tx) =>
+      work(async (sql, args) => {
+        if (sql.includes('INSERT INTO occupancy')) {
+          await tx.exec('PREPARE allocation AS ' + sql)
+          const { rows } = await tx.query(
+            "SELECT parameter_types[3]::text AS type FROM pg_prepared_statements WHERE name = 'allocation'",
+          )
+          await tx.exec('DEALLOCATE allocation')
+          allocationType = rows[0].type
+        }
+        return (await tx.query(sql, args)).rows
+      }),
+    ),
+  )
+  await anon('book', b)
+  assert.equal(allocationType, 'text')
 })
 test('private receipt reference shows current status and no customer contact fields', async () => {
   const { anon, owner } = await setup()
