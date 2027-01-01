@@ -191,12 +191,6 @@ export function Book({
         result.status === 'Pending' ? 'booking_requested' : 'booking_complete',
         { value: result.price, currency: 'INR' },
       )
-      try {
-        sessionStorage.setItem(
-          'mail:' + result.id,
-          result.emailed ? result.status : 'no',
-        )
-      } catch {}
       window.location.assign('/confirmation#' + result.id)
     } catch (e) {
       button(false)
@@ -401,9 +395,9 @@ export function Book({
               </button>
             </div>
             <p className="hint">
-              Happy hours apply to sessions entirely within Mon–Fri, 10 am–5 pm
-              IST. The gamer bundle and Sprint are available only then. Select a
-              time for your exact total.{' '}
+              Happy hours run Monday to Friday, 10 am–5 pm IST. Start before 5
+              pm to keep the rate for your entire session. The same rule applies
+              to the gamer bundle and Sprint.{' '}
               {day === OPEN ? 'Opening day starts at noon. ' : ''}All sessions
               end by midnight.
             </p>
@@ -557,13 +551,6 @@ export function Book({
     </div>
   )
 }
-function wasEmailed(id, status) {
-  try {
-    return sessionStorage.getItem('mail:' + id) === status
-  } catch {
-    return false
-  }
-}
 const bookingId = /^CTRL-[A-F0-9]{20}$/
 export function Receipt() {
   const [r, set] = useState(null),
@@ -681,7 +668,8 @@ export function Receipt() {
             <>
               <Notice>
                 Your request is pending. We’re holding the slot while staff
-                review it. Wait for confirmation before visiting.
+                review it. The first email acknowledges your request. Wait for a
+                separate confirmation before visiting.
               </Notice>
               <button className="text" onClick={() => refresh((n) => n + 1)}>
                 Refresh status
@@ -751,13 +739,11 @@ export function Receipt() {
             )}
           <p>{address}</p>
           <p>
-            {r.status === 'Pending' &&
-              wasEmailed(r.id, r.status) &&
-              'Request acknowledgement sent. '}
-            {r.status === 'Confirmed' &&
-              wasEmailed(r.id, r.status) &&
-              'Confirmation email sent. '}
-            Save your booking ID to check the status in Find booking.
+            Save your ID to check the status in Find booking.{' '}
+            {['Pending', 'Confirmed', 'Declined'].includes(r.status) &&
+              (r.emailQueued
+                ? 'Your email is still queued. Contact CTRL with your ID if you need help.'
+                : 'Missing an email? Search your inbox and spam folder for your booking ID.')}
           </p>
           <div className="actions">
             <Directions />

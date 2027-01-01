@@ -592,9 +592,9 @@ function Home({ cfg }) {
           Pick your <em>pass.</em>
         </Title>
         <p>
-          Happy hours run Monday to Friday, 10 am–5 pm IST. Sessions must fit
-          inside that window. Standard rates apply at all other times, including
-          weekends.
+          Happy hours run Monday to Friday, 10 am–5 pm IST. Start before 5 pm
+          and keep the lower rate for your whole session, even if it ends later.
+          Standard rates apply from 5 pm and all weekend.
         </p>
         <div className="tariffs">
           <div>
@@ -625,8 +625,8 @@ function Home({ cfg }) {
         </div>
         <a className="treat" href="/book?plan=pro&duration=180&bundle=1">
           <strong>Happy hour gamer bundle · {money(cfg.rates.bundle)} ↗</strong>
-          <br />3 hours on a 300Hz Pro PC with a free Classic Cold Coffee.
-          Weekdays only, 10 am–5 pm.
+          <br />3 hours on a 300Hz Pro PC with a free Classic Cold Coffee. Start
+          during weekday happy hours.
         </a>
         <h3>Co-working passes</h3>
         <p>
@@ -639,7 +639,7 @@ function Home({ cfg }) {
             [
               240,
               'Happy Hour Sprint',
-              'Up to 4 hours, weekdays 10 am–5 pm. Includes a hot masala chai or Americano.',
+              'Start during weekday happy hours and stay up to 4 hours. Includes a hot masala chai or Americano.',
             ],
             [
               600,

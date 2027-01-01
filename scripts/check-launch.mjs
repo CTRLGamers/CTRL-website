@@ -117,11 +117,7 @@ async function check() {
         'Price mismatch on ' + day,
       )
       seen.add(
-        weekday === 6
-          ? 'weekend'
-          : happy(day, t, 60)
-            ? 'happy hour'
-            : 'evening',
+        weekday === 6 ? 'weekend' : happy(day, t) ? 'happy hour' : 'evening',
       )
     }
   }

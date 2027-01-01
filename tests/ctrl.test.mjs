@@ -6,7 +6,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { action, times, settings } from '../lib/core.mjs'
-import { OPEN, today, first, ist, untilOpening } from '../lib/catalog.mjs'
+import {
+  OPEN,
+  today,
+  first,
+  ist,
+  untilOpening,
+  happy,
+} from '../lib/catalog.mjs'
 const db = new PGlite()
 after(() => db.close())
 async function setup() {
@@ -307,10 +314,17 @@ test('configurable prices and sender, email delivery with mock provider', async 
     assert.match(list[0].text, /wait for staff approval/i)
     assert.match(list[1].subject, /approval required/i)
     assert.doesNotMatch(list[0].subject, /confirmed/i)
-    await approve(owner, r.id)
-    assert.equal(list.length, 3)
+    const result = await approve(owner, r.id)
+    assert.equal(result.emailed, true)
+    assert.equal(result.staffEmailed, true)
+    await assert.rejects(approve(owner, r.id), { status: 409 })
+    assert.equal(list.length, 4)
     assert.match(list[2].subject, /booking confirmed/i)
     assert.equal(list[2].to[0], p.email)
+    assert.deepEqual(list[3].to, [env.CTRL_OWNER])
+    assert.equal(list[3].subject, list[2].subject)
+    assert.ok(list[3].text.includes(p.phone))
+    assert.ok(!list[2].text.includes(p.phone))
     assert(list.every((q) => q.text.includes(r.id) && q.text.includes('300')))
     assert.equal((await owner('board')).messages.length, 0)
   } finally {
@@ -539,9 +553,10 @@ test('happy cutoffs, weekend, bundle, chair, desk and unwind', async () => {
       price,
     })
   await book('sim', 60, 960, 349)
-  await book('sim', 60, 975, 449)
+  await book('sim', 60, 975, 349)
   await book('pro', 180, 840, 399, true)
-  await assert.rejects(book('pro', 180, 855, 399, true))
+  await book('pro', 180, 1005, 399, true)
+  await assert.rejects(book('pro', 180, 1020, 399, true))
   await book('chair', 20, 990, 149)
   await anon('book', {
     ...b,
@@ -693,8 +708,24 @@ test('server quotes weekday prices including a session that runs past 5pm', asyn
     day = ist(Date.parse(day) + 86400000).slice(0, 10)
   const result = await anon('slots', { day, items: [ps] })
   assert.equal(result.prices[960], 149)
-  assert.equal(result.prices[975], 199)
+  assert.equal(result.prices[600], 149)
+  assert.equal(result.prices[975], 149)
+  assert.equal(result.prices[1005], 149)
+  assert.equal(result.prices[1020], 199)
   assert.equal(result.slots.length, Object.keys(result.prices).length)
+  assert.equal(happy(day, 599), false)
+  assert.equal(happy(day, 1019), true)
+  const sprint = [{ key: 'desk', qty: 1, duration: 240 }]
+  const hours = await anon('slots', { day, items: sprint })
+  assert.equal(hours.slots.at(-1), 1005)
+  assert.equal(hours.prices[1005], 249)
+  await assert.rejects(
+    anon('book', { ...b, day, start: 1005, price: 199 }),
+    /Rates changed/,
+  )
+  const r = await anon('book', { ...b, day, start: 1005, price: 149 })
+  assert.equal(r.status, 'Pending')
+  assert.equal(r.price, 149)
 })
 test('optional repeat-visit reward only once per later paid day, never on split or café bills', async () => {
   const { env, owner, fan, db } = await setup()
@@ -750,11 +781,13 @@ test('Brevo separates receipts and staff mail, queues failures and retries with 
     }
     const booking = await anon('book', b)
     assert.equal(booking.emailed, false)
+    assert.equal((await anon('receipt', { id: booking.id })).emailQueued, true)
     const board = await owner('board')
     assert.equal(board.mailReady, true)
     assert.equal(board.messages.length, 1)
     assert.equal(board.messages[0].recipient, p.email)
     await owner('retry', { id: board.messages[0].id })
+    assert.equal((await anon('receipt', { id: booking.id })).emailQueued, false)
     assert.equal((await owner('board')).messages.length, 0)
     assert.equal(calls.length, 3)
     for (const { url, key, body } of calls) {
@@ -773,6 +806,60 @@ test('Brevo separates receipts and staff mail, queues failures and retries with 
   } finally {
     globalThis.fetch = original
   }
+})
+test('approval queues only the rejected confirmation and retries it independently', async () => {
+  for (const staffFailure of [true, false]) {
+    const { env, owner, anon } = await setup()
+    env.BREVO_API_KEY = 'test-only'
+    env.CTRL_FROM = 'sender@example.org'
+    env.CTRL_ALERTS = 'desk@example.org'
+    const failed = staffFailure ? env.CTRL_ALERTS : p.email
+    const original = globalThis.fetch
+    const copies = []
+    try {
+      globalThis.fetch = async (_, opts) => {
+        const { to, subject, headers } = JSON.parse(opts.body)
+        if (/Booking confirmed/.test(subject)) {
+          assert.equal(to.length, 1)
+          copies.push([to[0].email, headers.idempotencyKey])
+          if (to[0].email === failed && copies.length <= 2)
+            return new Response('{}', { status: 429 })
+        }
+        return Response.json({ messageId: 'accepted' }, { status: 201 })
+      }
+      const { id } = await anon('book', b)
+      assert.equal(copies.length, 0)
+      const result = await approve(owner, id)
+      assert.equal(result.status, 'Confirmed')
+      assert.equal(result.emailed, staffFailure)
+      assert.equal(result.staffEmailed, !staffFailure)
+      assert.equal((await anon('receipt', { id })).emailQueued, !staffFailure)
+      const { messages } = await owner('board')
+      assert.deepEqual(
+        messages.map((m) => m.recipient),
+        [failed],
+      )
+      await owner('retry', { id: messages[0].id })
+      assert.deepEqual(
+        copies.map(([to]) => to),
+        [p.email, env.CTRL_ALERTS, failed],
+      )
+      assert.equal(copies[2][1], messages[0].id)
+      assert.equal((await anon('receipt', { id })).emailQueued, false)
+      assert.equal((await owner('board')).messages.length, 0)
+    } finally {
+      globalThis.fetch = original
+    }
+  }
+})
+test('one confirmation when customer and staff share an inbox', async () => {
+  const { env, owner, anon } = await setup()
+  env.CTRL_ALERTS = p.email.toUpperCase()
+  const { id } = await anon('book', b)
+  await approve(owner, id)
+  const { messages } = await owner('board')
+  assert.equal(messages.length, 1)
+  assert.match(messages[0].subject, /Booking confirmed/)
 })
 test('new tariffs share hardware and enforce alternative full-day extras', async () => {
   const { anon } = await setup()

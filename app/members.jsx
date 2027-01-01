@@ -834,6 +834,22 @@ function MemberList({ members }) {
     </>
   )
 }
+function mailSummary(result) {
+  if (result.emailed === undefined)
+    return 'Check the email queue for pending messages.'
+  const customer = result.emailed
+    ? 'Customer email submitted for delivery.'
+    : 'Customer email queued. Check Email queue or call the customer.'
+  if (result.staffEmailed === undefined) return customer
+  if (result.emailed && result.staffEmailed)
+    return 'Customer and staff confirmations submitted for delivery.'
+  return (
+    customer +
+    (result.staffEmailed
+      ? ' Staff copy submitted for delivery.'
+      : ' Staff copy queued. Check Email queue.')
+  )
+}
 function FrontDesk(props) {
   const [bill, settle] = useState(null)
   const [tab, show] = useState('Bookings'),
@@ -928,9 +944,7 @@ function FrontDesk(props) {
           ? 'Booking ' +
               result.status.toLowerCase() +
               '. ' +
-              (result.emailed
-                ? 'Customer email sent.'
-                : 'Email queued. Check Email queue or call the customer.')
+              mailSummary(result)
           : 'Saved.',
       )
       await load()
@@ -1098,9 +1112,8 @@ function FrontDesk(props) {
                                   clock(r.start) +
                                   '? ' +
                                   (approve
-                                    ? 'This confirms the booking.'
-                                    : 'This releases the slot.') +
-                                  ' We’ll email the customer.',
+                                    ? 'This confirms the booking and emails the customer and the lounge.'
+                                    : 'This releases the slot and emails the customer.'),
                               )
                             )
                               run('status', { id: r.id, rev: r.rev, status })
@@ -1212,7 +1225,7 @@ function FrontDesk(props) {
             <h3>Unsent notifications</h3>
             <p>
               {data.mailReady
-                ? 'Review notices before retrying delivery.'
+                ? 'These emails are waiting to be sent. For a missing message, search the inbox and spam folder by booking ID before retrying.'
                 : 'Email delivery is pending setup. These messages are saved for review.'}
             </p>
             {data.messages.map((r) => (
@@ -1247,7 +1260,7 @@ function FrontDesk(props) {
               existing={editing.id ? editing : null}
               onSave={(r) => {
                 edit(null)
-                notify('Saved ' + r.id)
+                notify('Saved ' + r.id + '. ' + mailSummary(r))
                 load()
               }}
             />
