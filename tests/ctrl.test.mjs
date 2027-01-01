@@ -79,6 +79,68 @@ test('Postgres infers text for the pre-serialized station allocation', async () 
   await anon('book', b)
   assert.equal(allocationType, 'text')
 })
+const approve = (owner, id) =>
+  owner('status', { id, rev: 1, status: 'Confirmed' })
+test('one hour Pro PC requests need verified staff approval, including signed-in customers', async () => {
+  const { anon, fan, owner, env, db } = await setup()
+  const request = {
+    ...b,
+    items: [{ key: 'pro', qty: 1, duration: 60 }],
+    price: b.price === 149 ? 119 : 159,
+    source: 'Phone',
+    status: 'Confirmed',
+    attempt: crypto.randomUUID(),
+  }
+  const r = await anon('book', request)
+  assert.equal(r.status, 'Pending')
+  assert.equal((await owner('board')).bookings[0].source, 'Website')
+  assert.equal((await owner('changes')).latest[0].status, 'Pending')
+  assert.equal((await anon('book', request)).status, 'Pending')
+  const { id } = r
+  const review = { id, rev: 1, status: 'Declined' }
+  await assert.rejects(approve(anon, id), { status: 403 })
+  await assert.rejects(fan('status', review), { status: 403 })
+  await assert.rejects(
+    owner('status', { id, rev: 1, status: 'Completed', paid: r.price }),
+    { status: 409 },
+  )
+  await assert.rejects(owner('book', { ...request, edit: id, rev: 1 }), {
+    status: 409,
+  })
+  const { cfg } = await settings(env)
+  await owner('content', {
+    cfg,
+    staff: 'desk@example.org',
+    alerts: env.CTRL_OWNER,
+  })
+  const desk = (a, data) =>
+    action(
+      env,
+      { userId: 'desk', email: 'desk@example.org' },
+      { ...data, action: a },
+    )
+  assert.equal((await approve(desk, id)).status, 'Confirmed')
+  assert.equal((await anon('receipt', { id })).status, 'Confirmed')
+  await assert.rejects(owner('status', review), { status: 409 })
+  await assert.rejects(approve(owner, id), { status: 409 })
+  const member = await fan('book', {
+    ...request,
+    source: 'Walk-in',
+    attempt: crypto.randomUUID(),
+  })
+  assert.equal(member.status, 'Pending')
+  assert.equal((await owner('board')).bookings[0].id, member.id)
+  await desk('status', { ...review, id: member.id })
+  assert.equal((await fan('receipt', { id: member.id })).status, 'Declined')
+  assert.equal(
+    (await db.query('select count(*)::int n from ctrl.payments')).rows[0].n,
+    0,
+  )
+  assert.equal(
+    (await owner('book', { ...b, source: 'Phone' })).status,
+    'Confirmed',
+  )
+})
 test('private receipt reference shows current status and no customer contact fields', async () => {
   const { anon, owner } = await setup()
   const { id } = await anon('book', b)
@@ -89,8 +151,10 @@ test('private receipt reference shows current status and no customer contact fie
   const receipt = await anon('receipt', { id })
   for (const k of ['phone', 'name', 'email', 'uid', 'actor'])
     assert.equal(receipt[k], undefined)
-  assert.equal(receipt.status, 'Confirmed')
-  await owner('status', { id, rev: 1, status: 'Cancelled' })
+  assert.equal(receipt.status, 'Pending')
+  await approve(owner, id)
+  assert.equal((await anon('receipt', { id })).status, 'Confirmed')
+  await owner('status', { id, rev: 2, status: 'Cancelled' })
   assert.equal((await anon('receipt', { id })).status, 'Cancelled')
 })
 test('simultaneous phone / web reservation, no duplicate or partial holds', async () => {
@@ -115,8 +179,15 @@ test('simultaneous phone / web reservation, no duplicate or partial holds', asyn
     4,
   )
   assert.equal((await owner('board')).messages.length, 2)
-  await owner('status', { id, rev: 1, status: 'Cancelled' })
-  assert.equal((await owner('board')).messages.length, 0)
+  if (out[0].status === 'fulfilled') {
+    await owner('status', { id, rev: 1, status: 'Declined' })
+    const remaining = (await owner('board')).messages
+    assert.equal(remaining.length, 1)
+    assert.match(remaining[0].subject, /declined/i)
+  } else {
+    await owner('status', { id, rev: 1, status: 'Cancelled' })
+    assert.equal((await owner('board')).messages.length, 0)
+  }
   const r = await anon('book', mix)
   assert.equal(r.items.length, 2)
   assert.equal(
@@ -174,17 +245,18 @@ test('one credit per visit, feedback review, no double redemption', async () => 
   await fan('profile', { ...p, age: 22, category: 'Student', games: 'Tekken' })
   for (let i = 0; i < 2; i++) {
     const r = await fan('book', { ...b, start: 720 + 60 * i })
+    await approve(owner, r.id)
     await db.query("update ctrl.bookings set day='2025-01-01' where id=$1", [
       r.id,
     ])
     await owner('status', {
       id: r.id,
-      rev: 1,
+      rev: 2,
       status: 'Completed',
       paid: b.price,
     })
     await assert.rejects(
-      owner('status', { id: r.id, rev: 1, status: 'Completed', paid: b.price }),
+      owner('status', { id: r.id, rev: 2, status: 'Completed', paid: b.price }),
     )
   }
   assert.equal((await fan('account')).balance, 20)
@@ -231,6 +303,14 @@ test('configurable prices and sender, email delivery with mock provider', async 
     const r = await anon('book', { ...b, price: 300 })
     assert(r.emailed)
     assert.equal(list.length, 2)
+    assert.match(list[0].subject, /request received/i)
+    assert.match(list[0].text, /wait for staff approval/i)
+    assert.match(list[1].subject, /approval required/i)
+    assert.doesNotMatch(list[0].subject, /confirmed/i)
+    await approve(owner, r.id)
+    assert.equal(list.length, 3)
+    assert.match(list[2].subject, /booking confirmed/i)
+    assert.equal(list[2].to[0], p.email)
     assert(list.every((q) => q.text.includes(r.id) && q.text.includes('300')))
     assert.equal((await owner('board')).messages.length, 0)
   } finally {
@@ -486,7 +566,7 @@ const dayPass = {
   price: 449,
 }
 const complete = (owner, id, paid) =>
-  owner('status', { id, rev: 1, status: 'Completed', paid })
+  owner('status', { id, rev: 2, status: 'Completed', paid })
 async function setVisit(db, id, day = today()) {
   await db.query('update ctrl.bookings set day=$1,start=0 where id=$2', [
     day,
@@ -499,6 +579,7 @@ test('guest full-day pass uses a shared ₹200 balance with stale-checkout prote
   const check = () => owner('pass', { passId })
   await assert.rejects(anon('pass', { passId }), /Staff/)
   await assert.rejects(fan('pass', { passId }), /Staff/)
+  await approve(owner, passId)
   await setVisit(db, passId)
   await assert.rejects(check(), /payment/)
   await complete(owner, passId, 449)
@@ -537,6 +618,7 @@ test('pass credit respects the date, proof of payment, member identity and net c
     /registered/,
   )
   const { id: passId } = await fan('book', dayPass)
+  await approve(owner, passId)
   await setVisit(db, passId, '2020-01-01')
   await complete(owner, passId, 449)
   await assert.rejects(owner('pass', { passId }), /visit date/)
@@ -595,8 +677,9 @@ test('desk cap includes linked reservations but ignores cancellations and the ed
     price: 99,
   }
   await assert.rejects(anon('book', hour), /10 hours/)
-  await owner('book', { ...dayPass, edit: id, rev: 1 })
-  await owner('status', { id, rev: 2, status: 'Cancelled' })
+  await approve(owner, id)
+  await owner('book', { ...dayPass, edit: id, rev: 2 })
+  await owner('status', { id, rev: 3, status: 'Cancelled' })
   await anon('book', hour)
   await assert.rejects(
     owner('book', { ...dayPass, source: 'Phone' }),
@@ -625,6 +708,7 @@ test('optional repeat-visit reward only once per later paid day, never on split 
   await fan('profile', { ...p, age: 23, category: 'Student', games: 'Dota' })
   for (const [i, day] of ['2020-02-05', '2020-02-06', '2020-02-06'].entries()) {
     const { id } = await fan('book', { ...b, start: b.start + 60 * i })
+    await approve(owner, id)
     await setVisit(db, id, day)
     const sale = await complete(owner, id, b.price)
     assert.equal(sale.bonus, i === 1 ? 35 : 10)
@@ -754,4 +838,32 @@ test('members appear once and redemption starts at midnight IST for café only',
     claim: hold.id,
   })
   assert.equal((await fan('account')).available, 0)
+})
+
+test('only one staff decision succeeds and a declined request releases its whole hold', async () => {
+  const { anon, owner, db } = await setup()
+  const request = { ...b, attempt: crypto.randomUUID() }
+  const { id } = await anon('book', request)
+  assert(!(await anon('slots', b)).slots.includes(b.start))
+  const actions = await Promise.allSettled([
+    owner('status', { id, rev: 1, status: 'Declined' }),
+    approve(owner, id),
+  ])
+  assert.equal(actions.filter((r) => r.status === 'fulfilled').length, 1)
+  const receipt = await anon('receipt', { id })
+  assert.equal(receipt.status, 'Declined')
+  assert.equal((await anon('book', request)).status, 'Declined')
+  assert((await anon('slots', b)).slots.includes(b.start))
+  const outbox = await db.query(
+    "select * from ctrl.outbox where state='queued'",
+  )
+  assert.equal(outbox.rows.length, 1)
+  assert.equal(outbox.rows[0].recipient, p.email)
+  assert.match(outbox.rows[0].subject, /declined/i)
+  assert.doesNotMatch(outbox.rows[0].body, /payable|booking confirmed/i)
+  const fresh = await anon('book', b)
+  await approve(owner, fresh.id)
+  assert(!(await anon('slots', b)).slots.includes(b.start))
+  await owner('status', { id: fresh.id, rev: 2, status: 'Cancelled' })
+  assert((await anon('slots', b)).slots.includes(b.start))
 })

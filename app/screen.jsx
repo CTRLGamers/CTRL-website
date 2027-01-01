@@ -375,7 +375,8 @@ function Home({ cfg }) {
       <section className="hero">
         <div className="scene">
           <img
-            className="art" data-photo={picture}
+            className="art"
+            data-photo={picture}
             key={picture}
             src={photo(cfg, picture)}
             alt={caption}
@@ -672,9 +673,9 @@ function Home({ cfg }) {
             pick a time when all are free.
           </p>
           <p>
-            Enter your contact details and select Confirm booking. Save your
-            booking ID and show it at the counter when you arrive to pay. You
-            can{' '}
+            Enter your contact details and select Request booking. Save your ID.
+            Staff will hold your slot during review. Wait for confirmation
+            before visiting. You can{' '}
             <a className="inline" href="/confirmation">
               look up your booking
             </a>{' '}
@@ -815,7 +816,7 @@ function Launch(props) {
         ],
         [
           'Does signing up reserve a station?',
-          'The lists are for event updates. To reserve a specific time, use Book a session and keep the booking ID.',
+          'The lists are for event updates. Use Book a session to request a time and wait for staff approval.',
         ],
         [
           'Can we book as a group?',
@@ -844,10 +845,10 @@ function Policies({ cfg, ga, pixel }) {
       )}
       <h3>Booking terms</h3>
       <p>
-        Choose your stations and start time. Your booking is reserved when a
-        confirmation ID appears. All times are in India Standard Time. Pay the
-        displayed total at the lounge counter. Keep your booking reference
-        private.
+        Your booking ID lets you track your request. We hold your slot until
+        staff approve or decline it. Your booking is confirmed only after staff
+        approval. All times are in India Standard Time. Pay the displayed total
+        at the lounge counter. Keep your booking reference private.
       </p>
       <h3>Cancellation & late arrival</h3>
       <p className="flow">{cfg.cancellation}</p>

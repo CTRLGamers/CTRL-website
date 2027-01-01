@@ -5,6 +5,8 @@ import {
   Trash2,
   Check,
   CircleCheck,
+  Clock,
+  CircleX,
   CalendarDays,
   Copy,
   Printer,
@@ -185,11 +187,14 @@ export function Book({
         onSave(result)
         return
       }
-      track('booking_complete', { value: result.price, currency: 'INR' })
+      track(
+        result.status === 'Pending' ? 'booking_requested' : 'booking_complete',
+        { value: result.price, currency: 'INR' },
+      )
       try {
         sessionStorage.setItem(
           'mail:' + result.id,
-          result.emailed ? 'yes' : 'no',
+          result.emailed ? result.status : 'no',
         )
       } catch {}
       window.location.assign('/confirmation#' + result.id)
@@ -206,11 +211,13 @@ export function Book({
         <em>session.</em>
       </Title>
       <p>
-        Choose your setup and a shared start time. Pay at the counter.
+        {staffMode
+          ? 'Choose your setup and a shared start time. Pay at the counter.'
+          : 'Choose your setup and start time. Staff will review your request before confirming. Pay at the counter.'}
         {!staffMode && (
           <>
             {' '}
-            Already booked?{' '}
+            Already have an ID?{' '}
             <a href="/confirmation" className="inline">
               Find your booking
             </a>
@@ -517,13 +524,25 @@ export function Book({
             </small>
           )}
           <p>{cfg.age}</p>
+          {!staffMode && (
+            <Notice>
+              We’ll hold your slot during review. Please wait for CTRL to
+              confirm before travelling.
+            </Notice>
+          )}
           <Notice error={error} />
           <button
             className="btn primary"
             disabled={busy || !day || !times?.length}
           >
             <CalendarDays />
-            {busy ? 'Saving…' : edit ? 'Save changes' : 'Confirm booking'}
+            {busy
+              ? 'Saving…'
+              : edit
+                ? 'Save changes'
+                : staffMode
+                  ? 'Confirm booking'
+                  : 'Request booking'}
           </button>
           <small>
             By booking, you accept the{' '}
@@ -538,9 +557,9 @@ export function Book({
     </div>
   )
 }
-function wasEmailed(id) {
+function wasEmailed(id, status) {
   try {
-    return sessionStorage.getItem('mail:' + id) === 'yes'
+    return sessionStorage.getItem('mail:' + id) === status
   } catch {
     return false
   }
@@ -624,8 +643,8 @@ export function Receipt() {
               />
             </label>
             <p>
-              Use the ID from your confirmation. Keep it private, as anyone with
-              the ID can view this receipt.
+              Use the ID from your booking request. Keep it private, as anyone
+              with the ID can view this receipt.
             </p>
             <Notice error={error} />
             <button className="btn primary">View booking</button>
@@ -640,10 +659,43 @@ export function Receipt() {
         </>
       ) : (
         <div className="panel receipt">
-          <CircleCheck size={52} />
+          {r.status === 'Pending' ? (
+            <Clock />
+          ) : ['Declined', 'Cancelled'].includes(r.status) ? (
+            <CircleX />
+          ) : (
+            <CircleCheck />
+          )}
           <h2>
-            Booking <em>{r.status.toLowerCase()}.</em>
+            {r.status === 'Pending' ? (
+              <>
+                Awaiting <em>approval.</em>
+              </>
+            ) : (
+              <>
+                Booking <em>{r.status.toLowerCase()}.</em>
+              </>
+            )}
           </h2>
+          {r.status === 'Pending' && (
+            <>
+              <Notice>
+                Your request is pending. We’re holding the slot while staff
+                review it. Wait for confirmation before visiting.
+              </Notice>
+              <button className="text" onClick={() => refresh((n) => n + 1)}>
+                Refresh status
+              </button>
+            </>
+          )}
+          {r.status === 'Declined' && (
+            <p>
+              CTRL couldn’t accommodate this request. No payment is due.{' '}
+              <a className="inline" href="/book">
+                Request another time
+              </a>
+            </p>
+          )}
           <div className="row">
             <strong>{r.id}</strong>
             <button
@@ -672,31 +724,40 @@ export function Receipt() {
           ))}
           <div className="total row">
             <b>
-              {r.status === 'Cancelled'
-                ? 'Cancelled total'
-                : r.status === 'Completed'
-                  ? 'Paid at the counter'
-                  : 'Pay at the counter'}
+              {r.status === 'Pending'
+                ? 'Estimated total'
+                : r.status === 'Declined'
+                  ? 'Amount due'
+                  : r.status === 'Cancelled'
+                    ? 'Cancelled total'
+                    : r.status === 'Completed'
+                      ? 'Paid at the counter'
+                      : 'Pay at the counter'}
             </b>
-            <b>{money(r.paid ?? r.price)}</b>
+            <b>{money(r.status === 'Declined' ? 0 : (r.paid ?? r.price))}</b>
           </div>{' '}
           {!!r.credit && <p>{money(r.credit)} paid with CTRL Coins</p>}
-          {fullDay(r.items) && r.status !== 'Cancelled' && (
-            <Notice>
-              {r.day < today()
-                ? 'Café credit expired at midnight on the visit date.'
-                : r.status === 'Confirmed'
-                  ? 'Show this booking ID at Coco Café after paying for your pass. ₹200 credit is valid on your visit date.'
-                  : 'Coco Café credit remaining · ' +
-                    money(r.passRemaining) +
-                    ' · Valid until midnight IST.'}
-            </Notice>
-          )}
+          {fullDay(r.items) &&
+            ['Confirmed', 'Completed'].includes(r.status) && (
+              <Notice>
+                {r.day < today()
+                  ? 'Café credit expired at midnight on the visit date.'
+                  : r.status === 'Confirmed'
+                    ? 'Show this booking ID at Coco Café after paying for your pass. ₹200 credit is valid on your visit date.'
+                    : 'Coco Café credit remaining · ' +
+                      money(r.passRemaining) +
+                      ' · Valid until midnight IST.'}
+              </Notice>
+            )}
           <p>{address}</p>
           <p>
-            {r.status === 'Confirmed' && wasEmailed(r.id)
-              ? 'Confirmation email sent.'
-              : 'Save your booking ID or print this receipt. You can reopen it with Find booking.'}
+            {r.status === 'Pending' &&
+              wasEmailed(r.id, r.status) &&
+              'Request acknowledgement sent. '}
+            {r.status === 'Confirmed' &&
+              wasEmailed(r.id, r.status) &&
+              'Confirmation email sent. '}
+            Save your booking ID to check the status in Find booking.
           </p>
           <div className="actions">
             <Directions />

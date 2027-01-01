@@ -889,7 +889,9 @@ function FrontDesk(props) {
               added
                 .map(
                   (r) =>
-                    'New booking · ' +
+                    (r.status === 'Pending'
+                      ? 'Booking awaiting approval · '
+                      : 'New booking · ') +
                     r.id +
                     ' · ' +
                     r.day +
@@ -920,8 +922,17 @@ function FrontDesk(props) {
     err('')
     notify('')
     try {
-      await api(action, b)
-      notify('Saved.')
+      const result = await api(action, b)
+      notify(
+        action === 'status' && ['Confirmed', 'Declined'].includes(result.status)
+          ? 'Booking ' +
+              result.status.toLowerCase() +
+              '. ' +
+              (result.emailed
+                ? 'Customer email sent.'
+                : 'Email queued. Check Email queue or call the customer.')
+          : 'Saved.',
+      )
       await load()
     } catch (e) {
       err(e.message)
@@ -938,6 +949,7 @@ function FrontDesk(props) {
         .toLowerCase()
         .includes(q.toLowerCase()),
   )
+  const waiting = data.bookings.filter((r) => r.status === 'Pending').length
   const pending = data.claims.filter((c) => c.status === 'Pending')
   return (
     <div className="board">
@@ -958,6 +970,7 @@ function FrontDesk(props) {
             onClick={() => show(t)}
           >
             {t}
+            {t === 'Bookings' && waiting > 0 && ' (' + waiting + ' pending)'}
             {t === 'Members' && ' (' + data.members.length + ')'}
             {t === 'Rewards' && pending.length
               ? ' (' + pending.length + ')'
@@ -996,6 +1009,12 @@ function FrontDesk(props) {
                 Add booking
               </button>
             </div>
+            {waiting > 0 && (
+              <Notice>
+                Pending requests hold their slots until you approve or decline.{' '}
+                {date && 'Clear the date filter to review other days.'}
+              </Notice>
+            )}
             <div className="tools filters">
               <input
                 type="search"
@@ -1019,7 +1038,8 @@ function FrontDesk(props) {
             </div>
             {!date && data.bookings.length === 500 && (
               <small>
-                Showing the latest 500. Select a date to view its full schedule.
+                Showing up to 500 bookings, pending first. Select a date to view
+                its full schedule.
               </small>
             )}
             {!list.length && (
@@ -1041,7 +1061,7 @@ function FrontDesk(props) {
                 <p>{itemText(r.items)}</p>
                 {r.units && (
                   <small>
-                    Assigned ·{' '}
+                    {r.status === 'Pending' ? 'On hold · ' : 'Assigned · '}
                     {r.units
                       .split(',')
                       .map(
@@ -1055,6 +1075,43 @@ function FrontDesk(props) {
                 <small>
                   {r.id} · {r.source}
                 </small>
+                {r.status === 'Pending' && (
+                  <div className="tools">
+                    {['Confirmed', 'Declined'].map((status) => {
+                      const approve = status === 'Confirmed'
+                      const label = approve ? 'Approve' : 'Decline'
+                      return (
+                        <button
+                          type="button"
+                          key={status}
+                          disabled={busy}
+                          className={approve ? 'btn primary' : 'text'}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                label +
+                                  ' ' +
+                                  r.name +
+                                  '’s request for ' +
+                                  dateLabel(r.day) +
+                                  ' at ' +
+                                  clock(r.start) +
+                                  '? ' +
+                                  (approve
+                                    ? 'This confirms the booking.'
+                                    : 'This releases the slot.') +
+                                  ' We’ll email the customer.',
+                              )
+                            )
+                              run('status', { id: r.id, rev: r.rev, status })
+                          }}
+                        >
+                          {label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
                 {r.status === 'Confirmed' && (
                   <div className="tools">
                     <button className="text" onClick={() => edit(r)}>
